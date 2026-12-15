@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
   <title>CubeTutor Studio — Interactive Rubik's Cube Solver &amp; Visual Guide</title>
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
@@ -12,10 +12,22 @@
   <script src="https://unpkg.com/lucide@0.460.0/dist/umd/lucide.min.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/canvas-confetti@1.9.3/dist/confetti.browser.min.js"></script>
   <style>
+    html, body {
+      overflow-x: hidden;
+      -webkit-overflow-scrolling: touch;
+    }
     body {
       font-family: 'Inter', system-ui, -apple-system, sans-serif;
       background: #0f172a;
       color: #f8fafc;
+      min-height: 100dvh;
+      -webkit-tap-highlight-color: transparent;
+      padding-bottom: env(safe-area-inset-bottom);
+    }
+    #cube-viewport {
+      touch-action: none;
+      -webkit-user-select: none;
+      user-select: none;
     }
     .mono { font-family: 'JetBrains Mono', monospace; }
     .sticker-btn {
@@ -38,32 +50,32 @@
     ::-webkit-scrollbar-thumb:hover { background: #64748b; }
   </style>
 </head>
-<body class="min-h-screen flex flex-col">
+<body class="min-h-[100dvh] flex flex-col">
 
   <!-- Top Navbar -->
-  <header class="bg-slate-900/95 border-b border-slate-800 px-4 py-3 sticky top-0 z-30 backdrop-blur">
-    <div class="max-w-7xl mx-auto flex flex-wrap items-center justify-between gap-3">
-      <div class="flex items-center gap-3">
-        <div class="w-9 h-9 rounded-xl bg-gradient-to-br from-sky-500 to-indigo-600 flex items-center justify-center shadow-lg shadow-sky-500/20">
-          <i data-lucide="box" class="w-5 h-5 text-white"></i>
+  <header class="bg-slate-900/95 border-b border-slate-800 px-3 sm:px-4 py-2.5 sm:py-3 sm:sticky sm:top-0 z-30 backdrop-blur">
+    <div class="max-w-7xl mx-auto flex flex-wrap items-center justify-between gap-2.5 sm:gap-3">
+      <div class="flex items-center gap-2.5 sm:gap-3">
+        <div class="w-8 h-8 sm:w-9 sm:h-9 rounded-xl bg-gradient-to-br from-sky-500 to-indigo-600 flex items-center justify-center shadow-lg shadow-sky-500/20">
+          <i data-lucide="box" class="w-4 h-4 sm:w-5 sm:h-5 text-white"></i>
         </div>
         <div>
-          <h1 class="text-base sm:text-lg font-bold tracking-tight text-white leading-tight">CubeTutor Studio</h1>
+          <h1 class="text-sm sm:text-lg font-bold tracking-tight text-white leading-tight">CubeTutor Studio</h1>
           <p class="text-xs text-slate-400 hidden sm:block">2×2 to 5×5 Camera Capture &amp; Beginner Layer-by-Layer Tutor</p>
         </div>
       </div>
 
       <!-- Cube Size (Edges) Selector -->
-      <div class="flex items-center gap-2 bg-slate-800/80 p-1 rounded-xl border border-slate-700/70">
+      <div class="order-3 md:order-2 w-full md:w-auto flex items-center justify-between md:justify-start gap-1.5 sm:gap-2 bg-slate-800/80 p-1 rounded-xl border border-slate-700/70">
         <span class="text-xs font-medium text-slate-400 pl-2 pr-1 hidden md:inline">Edges / Size:</span>
-        <button data-size="2" class="size-btn px-2.5 py-1 text-xs font-semibold rounded-lg transition">2×2</button>
-        <button data-size="3" class="size-btn px-2.5 py-1 text-xs font-semibold rounded-lg transition">3×3</button>
-        <button data-size="4" class="size-btn px-2.5 py-1 text-xs font-semibold rounded-lg transition">4×4</button>
-        <button data-size="5" class="size-btn px-2.5 py-1 text-xs font-semibold rounded-lg transition">5×5</button>
+        <button data-size="2" class="size-btn flex-1 md:flex-none px-2.5 py-1.5 md:py-1 text-xs font-semibold rounded-lg transition">2×2</button>
+        <button data-size="3" class="size-btn flex-1 md:flex-none px-2.5 py-1.5 md:py-1 text-xs font-semibold rounded-lg transition">3×3</button>
+        <button data-size="4" class="size-btn flex-1 md:flex-none px-2.5 py-1.5 md:py-1 text-xs font-semibold rounded-lg transition">4×4</button>
+        <button data-size="5" class="size-btn flex-1 md:flex-none px-2.5 py-1.5 md:py-1 text-xs font-semibold rounded-lg transition">5×5</button>
       </div>
 
       <!-- Action Buttons -->
-      <div class="flex items-center gap-2">
+      <div class="order-2 md:order-3 flex items-center gap-1.5 sm:gap-2">
         <button id="btn-open-camera" class="flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-sky-500 hover:bg-sky-400 text-slate-950 font-semibold text-xs sm:text-sm transition shadow-lg shadow-sky-500/20">
           <i data-lucide="camera" class="w-4 h-4"></i>
           <span>Scan Cube</span>
@@ -105,21 +117,22 @@
         </div>
 
         <!-- Three.js Canvas Container -->
-        <div id="cube-viewport" class="relative w-full h-[340px] sm:h-[430px] bg-gradient-to-b from-slate-900 via-slate-950 to-slate-900 cursor-grab active:cursor-grabbing select-none">
+        <div id="cube-viewport" class="relative w-full h-[300px] sm:h-[430px] bg-gradient-to-b from-slate-900 via-slate-950 to-slate-900 cursor-grab active:cursor-grabbing select-none">
           <!-- Drag hint -->
-          <div class="absolute top-3 right-3 pointer-events-none text-[11px] text-slate-500 bg-slate-900/70 px-2.5 py-1 rounded-full border border-slate-800">
-            Drag to rotate • Scroll to zoom
+          <div class="absolute top-2.5 right-2.5 sm:top-3 sm:right-3 pointer-events-none text-[11px] text-slate-400 bg-slate-900/75 px-2.5 py-1 rounded-full border border-slate-800">
+            <span class="hidden sm:inline">Drag to rotate • Scroll to zoom</span>
+            <span class="sm:hidden">Drag cube to rotate • Pinch to zoom</span>
           </div>
 
           <!-- Visual Move Graphic Card (floating bottom-left inside viewport) -->
-          <div id="move-graphic-card" class="hidden absolute bottom-3 left-3 right-3 sm:right-auto sm:max-w-sm bg-slate-900/92 backdrop-blur-md border border-slate-700/80 rounded-xl p-3 shadow-xl flex items-center gap-3 pointer-events-none">
-            <div id="move-svg-box" class="w-14 h-14 shrink-0 rounded-lg bg-slate-800 border border-slate-700 flex items-center justify-center"></div>
+          <div id="move-graphic-card" class="hidden absolute bottom-2.5 left-2.5 right-2.5 sm:bottom-3 sm:left-3 sm:right-auto sm:max-w-sm bg-slate-900/88 backdrop-blur-md border border-slate-700/80 rounded-xl p-2 sm:p-3 shadow-xl flex items-center gap-2.5 sm:gap-3 pointer-events-none">
+            <div id="move-svg-box" class="w-11 h-11 sm:w-14 sm:h-14 shrink-0 rounded-lg bg-slate-800 border border-slate-700 flex items-center justify-center"></div>
             <div class="min-w-0">
               <div class="flex items-center gap-2">
-                <span id="current-move-label" class="mono text-lg font-bold text-sky-400">R'</span>
-                <span id="current-step-counter" class="text-xs text-slate-400">Step 1 / 42</span>
+                <span id="current-move-label" class="mono text-base sm:text-lg font-bold text-sky-400">R'</span>
+                <span id="current-step-counter" class="text-[11px] sm:text-xs text-slate-400">Step 1 / 42</span>
               </div>
-              <p id="current-move-note" class="text-xs text-slate-200 leading-snug mt-0.5">Turn the Right face counter-clockwise 90°</p>
+              <p id="current-move-note" class="text-[11px] sm:text-xs text-slate-200 leading-snug mt-0.5 line-clamp-2">Turn the Right face counter-clockwise 90°</p>
             </div>
           </div>
         </div>
@@ -184,7 +197,7 @@
       </div>
 
       <!-- Panel 1: Beginner Lesson -->
-      <div id="panel-lesson" class="p-4 flex-1 flex flex-col gap-4 overflow-y-auto max-h-[560px]">
+      <div id="panel-lesson" class="p-3.5 sm:p-4 flex-1 flex flex-col gap-4 lg:overflow-y-auto lg:max-h-[560px]">
         <div id="lesson-empty" class="flex-1 flex flex-col items-center justify-center text-center py-8 px-4">
           <div class="w-14 h-14 rounded-2xl bg-slate-800 border border-slate-700 flex items-center justify-center mb-3 text-sky-400">
             <i data-lucide="compass" class="w-7 h-7"></i>
@@ -228,7 +241,7 @@
       </div>
 
       <!-- Panel 2: 2D Net & Manual Color Editor -->
-      <div id="panel-net" class="hidden p-4 flex-1 flex-col gap-4 overflow-y-auto max-h-[560px]">
+      <div id="panel-net" class="hidden p-3.5 sm:p-4 flex-1 flex-col gap-4 lg:overflow-y-auto lg:max-h-[560px]">
         <div class="flex items-center justify-between gap-2">
           <p class="text-xs text-slate-400">Pick a color below, then click stickers on the 2D net to match your cube.</p>
         </div>
@@ -254,7 +267,7 @@
 
   <!-- Camera & Photo Capture Modal -->
   <div id="modal-camera" class="fixed inset-0 z-50 hidden bg-slate-950/85 backdrop-blur-sm flex items-center justify-center p-3 sm:p-5">
-    <div class="bg-slate-900 border border-slate-700 rounded-2xl max-w-3xl w-full max-h-[92vh] flex flex-col overflow-hidden shadow-2xl">
+    <div class="bg-slate-900 border border-slate-700 rounded-2xl max-w-3xl w-full max-h-[92dvh] flex flex-col overflow-hidden shadow-2xl">
       <div class="px-5 py-3.5 border-b border-slate-800 flex items-center justify-between">
         <div class="flex items-center gap-2.5">
           <i data-lucide="camera" class="w-5 h-5 text-sky-400"></i>
@@ -284,7 +297,7 @@
             <button id="btn-src-cam" class="flex-1 py-1.5 rounded-lg text-xs font-semibold bg-sky-500 text-slate-950 transition">Live Camera</button>
             <label class="flex-1 py-1.5 rounded-lg text-xs font-semibold bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 text-center cursor-pointer transition">
               <span>Upload Photo</span>
-              <input id="input-photo" type="file" accept="image/*" capture="environment" class="hidden" />
+              <input id="input-photo" type="file" accept="image/*" class="hidden" />
             </label>
           </div>
 
@@ -347,7 +360,7 @@
 
   <!-- Notation Guide Modal -->
   <div id="modal-notation" class="fixed inset-0 z-50 hidden bg-slate-950/85 backdrop-blur-sm flex items-center justify-center p-4">
-    <div class="bg-slate-900 border border-slate-700 rounded-2xl max-w-xl w-full p-5 shadow-2xl">
+    <div class="bg-slate-900 border border-slate-700 rounded-2xl max-w-xl w-full max-h-[90dvh] overflow-y-auto p-4 sm:p-5 shadow-2xl">
       <div class="flex items-center justify-between mb-4">
         <h3 class="text-base font-bold text-white flex items-center gap-2">
           <i data-lucide="book-open" class="w-5 h-5 text-sky-400"></i>
@@ -1393,6 +1406,7 @@
   const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
   renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
   renderer.setSize(viewport.clientWidth, viewport.clientHeight);
+  renderer.domElement.style.touchAction = 'none';
   viewport.insertBefore(renderer.domElement, viewport.firstChild);
 
   const ambientLight = new THREE.AmbientLight(0xffffff, 0.78);
@@ -1409,8 +1423,10 @@
   let cubieMeshes = []; // { mesh, cx, cy, cz }
   let stickerMeshes = []; // { mesh, face, r, c }
 
-  // Orbit controls (manual, zero external dependency needed)
+  // Orbit controls (manual, mobile-touch + pinch-to-zoom + desktop mouse/wheel)
   let isDragging = false, prevMouse = { x: 0, y: 0 };
+  const activePointers = new Map();
+  let prevPinchDist = null;
   let spherical = { theta: 0.78, phi: 1.0, radius: 9.2 };
 
   function updateCameraPos() {
@@ -1422,19 +1438,65 @@
   }
   updateCameraPos();
 
-  viewport.addEventListener('pointerdown', (e) => { isDragging = true; prevMouse = { x: e.clientX, y: e.clientY }; });
-  window.addEventListener('pointerup', () => { isDragging = false; });
+  function getPinchDist() {
+    const pts = Array.from(activePointers.values());
+    if (pts.length < 2) return null;
+    const dx = pts[0].x - pts[1].x, dy = pts[0].y - pts[1].y;
+    return Math.hypot(dx, dy);
+  }
+
+  viewport.addEventListener('pointerdown', (e) => {
+    if (e.pointerType === 'mouse' && e.button !== 0) return;
+    activePointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    try { viewport.setPointerCapture(e.pointerId); } catch (_) {}
+    if (activePointers.size === 1) {
+      isDragging = true;
+      prevMouse = { x: e.clientX, y: e.clientY };
+      prevPinchDist = null;
+    } else if (activePointers.size === 2) {
+      isDragging = false;
+      prevPinchDist = getPinchDist();
+    }
+  });
+
+  function endPointer(e) {
+    activePointers.delete(e.pointerId);
+    prevPinchDist = null;
+    if (activePointers.size === 1) {
+      const remaining = Array.from(activePointers.values())[0];
+      isDragging = true;
+      prevMouse = { x: remaining.x, y: remaining.y };
+    } else if (activePointers.size === 0) {
+      isDragging = false;
+    }
+  }
+  window.addEventListener('pointerup', endPointer);
+  window.addEventListener('pointercancel', endPointer);
+
   window.addEventListener('pointermove', (e) => {
+    if (!activePointers.has(e.pointerId)) return;
+    activePointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    if (activePointers.size === 2) {
+      const dist = getPinchDist();
+      if (dist !== null && prevPinchDist !== null) {
+        const delta = prevPinchDist - dist;
+        spherical.radius = Math.max(5.2, Math.min(15, spherical.radius + delta * 0.025));
+        updateCameraPos();
+      }
+      prevPinchDist = dist;
+      return;
+    }
     if (!isDragging) return;
     const dx = e.clientX - prevMouse.x, dy = e.clientY - prevMouse.y;
     prevMouse = { x: e.clientX, y: e.clientY };
-    spherical.theta -= dx * 0.008;
-    spherical.phi = Math.max(0.2, Math.min(Math.PI - 0.2, spherical.phi - dy * 0.008));
+    spherical.theta -= dx * 0.0085;
+    spherical.phi = Math.max(0.2, Math.min(Math.PI - 0.2, spherical.phi - dy * 0.0085));
     updateCameraPos();
   });
+
   viewport.addEventListener('wheel', (e) => {
     e.preventDefault();
-    spherical.radius = Math.max(5.5, Math.min(15, spherical.radius + e.deltaY * 0.006));
+    spherical.radius = Math.max(5.2, Math.min(15, spherical.radius + e.deltaY * 0.006));
     updateCameraPos();
   }, { passive: false });
 
@@ -1641,7 +1703,10 @@
       'L',  'F', 'R',  'B',
       null, 'D', null, null
     ];
-    const tilePx = N === 5 ? 16 : N === 4 ? 20 : N === 3 ? 25 : 32;
+    const isNarrow = window.innerWidth < 460;
+    const tilePx = isNarrow
+      ? (N === 5 ? 13 : N === 4 ? 17 : N === 3 ? 21 : 27)
+      : (N === 5 ? 16 : N === 4 ? 20 : N === 3 ? 25 : 32);
 
     for (const f of layout) {
       if (!f) {
