@@ -1,0 +1,3061 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <title>CubeTutor Studio — Interactive Rubik's Cube Solver &amp; Visual Guide</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@500;700&display=swap" rel="stylesheet" />
+  <script src="https://cdn.tailwindcss.com/3.4.17"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+  <script src="https://unpkg.com/lucide@0.460.0/dist/umd/lucide.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/canvas-confetti@1.9.3/dist/confetti.browser.min.js"></script>
+  <style>
+    html, body {
+      overflow-x: hidden;
+      -webkit-overflow-scrolling: touch;
+    }
+    body {
+      font-family: 'Inter', system-ui, -apple-system, sans-serif;
+      background: #0f172a;
+      color: #f8fafc;
+      min-height: 100dvh;
+      -webkit-tap-highlight-color: transparent;
+      padding-bottom: env(safe-area-inset-bottom);
+    }
+    #cube-viewport {
+      touch-action: none;
+      -webkit-user-select: none;
+      user-select: none;
+    }
+    .mono { font-family: 'JetBrains Mono', monospace; }
+    .sticker-btn {
+      transition: transform 0.1s ease, box-shadow 0.1s ease;
+    }
+    .sticker-btn:hover {
+      transform: scale(1.06);
+      z-index: 2;
+    }
+    .move-pill {
+      transition: all 0.15s ease;
+    }
+    .move-pill.active {
+      transform: scale(1.08);
+      box-shadow: 0 0 0 2px #38bdf8, 0 4px 12px rgba(56, 189, 248, 0.35);
+    }
+    ::-webkit-scrollbar { width: 6px; height: 6px; }
+    ::-webkit-scrollbar-track { background: #1e293b; }
+    ::-webkit-scrollbar-thumb { background: #475569; border-radius: 3px; }
+    ::-webkit-scrollbar-thumb:hover { background: #64748b; }
+  </style>
+</head>
+<body class="min-h-[100dvh] flex flex-col">
+
+  <!-- Top Navbar -->
+  <header class="bg-slate-900/95 border-b border-slate-800 px-3 sm:px-4 py-2.5 sm:py-3 sm:sticky sm:top-0 z-30 backdrop-blur">
+    <div class="max-w-7xl mx-auto flex flex-wrap items-center justify-between gap-2.5 sm:gap-3">
+      <div class="flex items-center gap-2.5 sm:gap-3">
+        <div class="w-8 h-8 sm:w-9 sm:h-9 rounded-xl bg-gradient-to-br from-sky-500 to-indigo-600 flex items-center justify-center shadow-lg shadow-sky-500/20">
+          <i data-lucide="box" class="w-4 h-4 sm:w-5 sm:h-5 text-white"></i>
+        </div>
+        <div>
+          <h1 class="text-sm sm:text-lg font-bold tracking-tight text-white leading-tight">CubeTutor Studio</h1>
+          <p class="text-xs text-slate-400 hidden sm:block">2×2 to 5×5 Cubes &amp; 3-Level Pyraminx Camera Tutor</p>
+        </div>
+      </div>
+
+      <!-- Cube Size (Edges) Selector -->
+      <div class="order-3 md:order-2 w-full md:w-auto flex items-center justify-between md:justify-start gap-1.5 sm:gap-2 bg-slate-800/80 p-1 rounded-xl border border-slate-700/70">
+        <span class="text-xs font-medium text-slate-400 pl-2 pr-1 hidden md:inline">Edges / Size:</span>
+        <button data-size="2" class="size-btn flex-1 md:flex-none px-2.5 py-1.5 md:py-1 text-xs font-semibold rounded-lg transition">2×2</button>
+        <button data-size="3" class="size-btn flex-1 md:flex-none px-2.5 py-1.5 md:py-1 text-xs font-semibold rounded-lg transition">3×3</button>
+        <button data-size="4" class="size-btn flex-1 md:flex-none px-2.5 py-1.5 md:py-1 text-xs font-semibold rounded-lg transition">4×4</button>
+        <button data-size="5" class="size-btn flex-1 md:flex-none px-2.5 py-1.5 md:py-1 text-xs font-semibold rounded-lg transition">5×5</button>
+        <button data-size="pyr" class="size-btn flex-1 md:flex-none px-2.5 py-1.5 md:py-1 text-xs font-semibold rounded-lg transition whitespace-nowrap">△ 3-Lv</button>
+      </div>
+
+      <!-- Action Buttons -->
+      <div class="order-2 md:order-3 flex items-center gap-1.5 sm:gap-2">
+        <button id="btn-open-camera" class="flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-sky-500 hover:bg-sky-400 text-slate-950 font-semibold text-xs sm:text-sm transition shadow-lg shadow-sky-500/20">
+          <i data-lucide="camera" class="w-4 h-4"></i>
+          <span>Scan Cube</span>
+        </button>
+        <button id="btn-scramble" class="flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 font-medium text-xs sm:text-sm border border-slate-700 transition">
+          <i data-lucide="shuffle" class="w-4 h-4"></i>
+          <span class="hidden sm:inline">Scramble</span>
+        </button>
+        <button id="btn-reset" class="flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 font-medium text-xs sm:text-sm border border-slate-700 transition" title="Reset to Solved">
+          <i data-lucide="rotate-ccw" class="w-4 h-4"></i>
+        </button>
+        <button id="btn-notation" class="flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 font-medium text-xs sm:text-sm border border-slate-700 transition" title="Move Notation Guide">
+          <i data-lucide="help-circle" class="w-4 h-4"></i>
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <!-- Toast Banner -->
+  <div id="toast" class="fixed bottom-5 left-1/2 -translate-x-1/2 z-50 hidden px-4 py-2.5 rounded-xl shadow-2xl border text-sm font-medium flex items-center gap-2 transition-all"></div>
+
+  <!-- Main Workspace -->
+  <main class="flex-1 max-w-7xl w-full mx-auto p-3 sm:p-5 grid grid-cols-1 lg:grid-cols-12 gap-5">
+
+    <!-- Left/Center: 3D Interactive Cube + Visual Move Tutor -->
+    <section class="lg:col-span-7 flex flex-col gap-4">
+      <div class="relative bg-slate-900 rounded-2xl border border-slate-800 overflow-hidden shadow-2xl flex flex-col">
+        <!-- Top Overlay: Stage & Progress -->
+        <div class="px-4 py-3 bg-slate-900/90 border-b border-slate-800/80 flex flex-wrap items-center justify-between gap-2 z-10">
+          <div class="flex items-center gap-2.5">
+            <span id="stage-badge" class="px-2.5 py-0.5 rounded-full text-xs font-semibold bg-sky-500/15 text-sky-400 border border-sky-500/30">Ready</span>
+            <h2 id="stage-title" class="text-sm font-semibold text-slate-100">Scramble or Scan your cube to begin</h2>
+          </div>
+          <div class="flex items-center gap-1.5">
+            <button id="cam-iso" class="px-2 py-1 text-xs rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 border border-slate-700/70 transition">3D View</button>
+            <button id="cam-top" class="px-2 py-1 text-xs rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 border border-slate-700/70 transition">Top</button>
+            <button id="cam-bottom" class="px-2 py-1 text-xs rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 border border-slate-700/70 transition">Bottom</button>
+          </div>
+        </div>
+
+        <!-- Three.js Canvas Container -->
+        <div id="cube-viewport" class="relative w-full h-[300px] sm:h-[430px] bg-gradient-to-b from-slate-900 via-slate-950 to-slate-900 cursor-grab active:cursor-grabbing select-none">
+          <!-- Drag hint -->
+          <div class="absolute top-2.5 right-2.5 sm:top-3 sm:right-3 pointer-events-none text-[11px] text-slate-400 bg-slate-900/75 px-2.5 py-1 rounded-full border border-slate-800">
+            <span class="hidden sm:inline">Drag to rotate • Scroll to zoom</span>
+            <span class="sm:hidden">Drag cube to rotate • Pinch to zoom</span>
+          </div>
+
+          <!-- Visual Move Graphic Card (floating bottom-left inside viewport) -->
+          <div id="move-graphic-card" class="hidden absolute bottom-2.5 left-2.5 right-2.5 sm:bottom-3 sm:left-3 sm:right-auto sm:max-w-sm bg-slate-900/88 backdrop-blur-md border border-slate-700/80 rounded-xl p-2 sm:p-3 shadow-xl flex items-center gap-2.5 sm:gap-3 pointer-events-none">
+            <div id="move-svg-box" class="w-11 h-11 sm:w-14 sm:h-14 shrink-0 rounded-lg bg-slate-800 border border-slate-700 flex items-center justify-center"></div>
+            <div class="min-w-0">
+              <div class="flex items-center gap-2">
+                <span id="current-move-label" class="mono text-base sm:text-lg font-bold text-sky-400">R'</span>
+                <span id="current-step-counter" class="text-[11px] sm:text-xs text-slate-400">Step 1 / 42</span>
+              </div>
+              <p id="current-move-note" class="text-[11px] sm:text-xs text-slate-200 leading-snug mt-0.5 line-clamp-2">Turn the Right face counter-clockwise 90°</p>
+            </div>
+          </div>
+        </div>
+
+        <!-- Playback Controls -->
+        <div class="p-3 sm:p-4 bg-slate-900 border-t border-slate-800 flex flex-wrap items-center justify-between gap-3">
+          <div class="flex items-center gap-1.5">
+            <button id="btn-first" class="p-2 rounded-xl bg-slate-800 hover:bg-slate-700 disabled:opacity-40 text-slate-200 border border-slate-700 transition" title="Restart Solution">
+              <i data-lucide="skip-back" class="w-4 h-4"></i>
+            </button>
+            <button id="btn-prev" class="p-2 rounded-xl bg-slate-800 hover:bg-slate-700 disabled:opacity-40 text-slate-200 border border-slate-700 transition" title="Previous Step (Left Arrow)">
+              <i data-lucide="chevron-left" class="w-4 h-4"></i>
+            </button>
+            <button id="btn-play" class="px-4 py-2 rounded-xl bg-emerald-500 hover:bg-emerald-400 disabled:opacity-40 text-slate-950 font-semibold text-sm flex items-center gap-1.5 transition shadow-lg shadow-emerald-500/20" title="Play / Pause (Space)">
+              <i data-lucide="play" class="w-4 h-4"></i>
+              <span id="play-label">Play</span>
+            </button>
+            <button id="btn-next" class="p-2 rounded-xl bg-slate-800 hover:bg-slate-700 disabled:opacity-40 text-slate-200 border border-slate-700 transition" title="Next Step (Right Arrow)">
+              <i data-lucide="chevron-right" class="w-4 h-4"></i>
+            </button>
+            <button id="btn-last" class="p-2 rounded-xl bg-slate-800 hover:bg-slate-700 disabled:opacity-40 text-slate-200 border border-slate-700 transition" title="Jump to Solved">
+              <i data-lucide="skip-forward" class="w-4 h-4"></i>
+            </button>
+          </div>
+
+          <div class="flex items-center gap-3">
+            <label class="flex items-center gap-2 text-xs text-slate-400">
+              <span>Speed</span>
+              <input id="speed-slider" type="range" min="0.5" max="3" step="0.25" value="1.25" class="w-20 accent-sky-500" />
+              <span id="speed-val" class="mono text-slate-200 w-9">1.25×</span>
+            </label>
+            <button id="btn-solve-main" class="px-3.5 py-2 rounded-xl bg-indigo-500 hover:bg-indigo-400 text-white font-semibold text-xs sm:text-sm flex items-center gap-1.5 transition shadow-lg shadow-indigo-500/20">
+              <i data-lucide="sparkles" class="w-4 h-4"></i>
+              <span>Solve &amp; Teach</span>
+            </button>
+          </div>
+        </div>
+      </div>
+
+      <!-- Overall Solution Progress Bar -->
+      <div class="bg-slate-900 rounded-xl border border-slate-800 px-4 py-3 flex items-center gap-3">
+        <span class="text-xs font-medium text-slate-400 shrink-0">Progress</span>
+        <div class="flex-1 h-2 bg-slate-800 rounded-full overflow-hidden">
+          <div id="overall-progress" class="h-full bg-gradient-to-r from-sky-500 to-emerald-400 transition-all duration-300" style="width: 0%"></div>
+        </div>
+        <span id="overall-pct" class="mono text-xs text-slate-300 w-16 text-right">0 / 0</span>
+      </div>
+    </section>
+
+    <!-- Right Sidebar: Lesson Guide & 2D Unfolded Net Editor -->
+    <aside class="lg:col-span-5 flex flex-col bg-slate-900 rounded-2xl border border-slate-800 shadow-2xl overflow-hidden">
+      <!-- Tabs -->
+      <div class="grid grid-cols-2 border-b border-slate-800 bg-slate-900/80">
+        <button id="tab-lesson" class="py-3 text-sm font-semibold border-b-2 border-sky-500 text-sky-400 flex items-center justify-center gap-2 transition">
+          <i data-lucide="graduation-cap" class="w-4 h-4"></i>
+          <span>Beginner Lesson</span>
+        </button>
+        <button id="tab-net" class="py-3 text-sm font-semibold border-b-2 border-transparent text-slate-400 hover:text-slate-200 flex items-center justify-center gap-2 transition">
+          <i data-lucide="grid" class="w-4 h-4"></i>
+          <span>2D Net &amp; Paint</span>
+        </button>
+      </div>
+
+      <!-- Panel 1: Beginner Lesson -->
+      <div id="panel-lesson" class="p-3.5 sm:p-4 flex-1 flex flex-col gap-4 lg:overflow-y-auto lg:max-h-[560px]">
+        <div id="lesson-empty" class="flex-1 flex flex-col items-center justify-center text-center py-8 px-4">
+          <div class="w-14 h-14 rounded-2xl bg-slate-800 border border-slate-700 flex items-center justify-center mb-3 text-sky-400">
+            <i data-lucide="compass" class="w-7 h-7"></i>
+          </div>
+          <h3 class="text-base font-semibold text-white">Ready to Learn!</h3>
+          <p class="text-sm text-slate-400 mt-1 max-w-xs">
+            Click <strong class="text-sky-400">Scan Cube</strong> to take pictures of your cube, paint the <strong class="text-slate-200">2D Net</strong>, or hit <strong class="text-slate-200">Scramble</strong> then <strong class="text-indigo-400">Solve &amp; Teach</strong>.
+          </p>
+        </div>
+
+        <div id="lesson-content" class="hidden flex-col gap-4">
+          <!-- Active Stage Explanation Card -->
+          <div class="bg-slate-800/70 rounded-xl p-3.5 border border-slate-700/80">
+            <div class="flex items-center justify-between gap-2 mb-1.5">
+              <span id="lesson-stage-num" class="text-xs font-bold uppercase tracking-wider text-sky-400">Stage 1</span>
+              <span id="lesson-stage-moves-count" class="text-xs text-slate-400 mono">0 moves</span>
+            </div>
+            <h3 id="lesson-stage-name" class="text-base font-bold text-white">The White Cross</h3>
+            <p id="lesson-stage-desc" class="text-xs sm:text-sm text-slate-300 mt-1 leading-relaxed"></p>
+            <div class="mt-2.5 p-2.5 rounded-lg bg-sky-500/10 border border-sky-500/20 text-xs text-sky-200 flex items-start gap-2">
+              <i data-lucide="lightbulb" class="w-4 h-4 text-sky-400 shrink-0 mt-0.5"></i>
+              <span id="lesson-stage-tip"></span>
+            </div>
+          </div>
+
+          <!-- Move Pills for Current Stage -->
+          <div>
+            <div class="flex items-center justify-between mb-2">
+              <span class="text-xs font-semibold uppercase tracking-wider text-slate-400">Moves in this Stage</span>
+              <span class="text-[11px] text-slate-500">Click any move to jump</span>
+            </div>
+            <div id="stage-moves-list" class="flex flex-wrap gap-1.5 max-h-40 overflow-y-auto p-1"></div>
+          </div>
+
+          <!-- All Stages Overview -->
+          <div>
+            <span class="text-xs font-semibold uppercase tracking-wider text-slate-400 block mb-2">All Stages</span>
+            <div id="all-stages-list" class="flex flex-col gap-1.5"></div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Panel 2: 2D Net & Manual Color Editor -->
+      <div id="panel-net" class="hidden p-3.5 sm:p-4 flex-1 flex-col gap-4 lg:overflow-y-auto lg:max-h-[560px]">
+        <div class="flex items-center justify-between gap-2">
+          <p class="text-xs text-slate-400">Pick a color below, then click stickers on the 2D net to match your cube.</p>
+        </div>
+
+        <!-- Color Palette + Sticker Counts -->
+        <div id="color-palette" class="grid grid-cols-6 gap-1.5"></div>
+
+        <!-- Validation Status -->
+        <div id="net-validation" class="text-xs px-3 py-2 rounded-lg border"></div>
+
+        <!-- 2D Unfolded Net -->
+        <div class="bg-slate-950/80 rounded-xl p-3 border border-slate-800 flex items-center justify-center overflow-x-auto">
+          <div id="net-grid" class="grid grid-cols-4 gap-2 select-none"></div>
+        </div>
+
+        <button id="btn-solve-from-net" class="w-full py-2.5 rounded-xl bg-indigo-500 hover:bg-indigo-400 text-white font-semibold text-sm flex items-center justify-center gap-2 transition shadow-lg shadow-indigo-500/20">
+          <i data-lucide="sparkles" class="w-4 h-4"></i>
+          <span>Solve This Cube &amp; Teach Me</span>
+        </button>
+      </div>
+    </aside>
+  </main>
+
+  <!-- Camera & Photo Capture Modal -->
+  <div id="modal-camera" class="fixed inset-0 z-50 hidden bg-slate-950/85 backdrop-blur-sm flex items-center justify-center p-3 sm:p-5">
+    <div class="bg-slate-900 border border-slate-700 rounded-2xl max-w-3xl w-full max-h-[92dvh] flex flex-col overflow-hidden shadow-2xl">
+      <div class="px-5 py-3.5 border-b border-slate-800 flex items-center justify-between">
+        <div class="flex items-center gap-2.5">
+          <i data-lucide="camera" class="w-5 h-5 text-sky-400"></i>
+          <div>
+            <h3 class="text-base font-bold text-white">Scan Cube Faces</h3>
+            <p class="text-xs text-slate-400">Capture all 6 faces using your camera or by uploading photos</p>
+          </div>
+        </div>
+        <button id="btn-close-camera" class="p-1.5 rounded-lg hover:bg-slate-800 text-slate-400 hover:text-white transition">
+          <i data-lucide="x" class="w-5 h-5"></i>
+        </button>
+      </div>
+
+      <div class="p-4 sm:p-5 overflow-y-auto flex-1 grid grid-cols-1 md:grid-cols-12 gap-5">
+        <!-- Left: Camera / Photo Viewport -->
+        <div class="md:col-span-7 flex flex-col gap-3">
+          <!-- Face Selector Pills -->
+          <div class="flex flex-wrap gap-1.5" id="scan-face-pills"></div>
+
+          <div class="bg-sky-500/10 border border-sky-500/20 rounded-xl px-3 py-2 text-xs text-sky-200 flex items-center gap-2">
+            <i data-lucide="info" class="w-4 h-4 text-sky-400 shrink-0"></i>
+            <span id="scan-instruction">Align the Front (Green center) face inside the grid.</span>
+          </div>
+
+          <!-- Source Switcher -->
+          <div class="flex items-center gap-2">
+            <button id="btn-src-cam" class="flex-1 py-1.5 rounded-lg text-xs font-semibold bg-sky-500 text-slate-950 transition">Live Camera</button>
+            <label class="flex-1 py-1.5 rounded-lg text-xs font-semibold bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 text-center cursor-pointer transition">
+              <span>Upload Photo</span>
+              <input id="input-photo" type="file" accept="image/*" class="hidden" />
+            </label>
+          </div>
+
+          <!-- Video / Image Canvas with Sampling Grid -->
+          <div class="relative aspect-square max-h-[320px] w-full mx-auto bg-slate-950 rounded-xl border border-slate-800 overflow-hidden flex items-center justify-center">
+            <video id="cam-video" autoplay playsinline muted class="w-full h-full object-cover"></video>
+            <canvas id="photo-canvas" class="hidden w-full h-full object-contain"></canvas>
+            <canvas id="overlay-canvas" class="absolute inset-0 w-full h-full pointer-events-none"></canvas>
+            <div id="cam-fallback" class="hidden absolute inset-0 bg-slate-950/90 flex flex-col items-center justify-center text-center p-5">
+              <i data-lucide="video-off" class="w-8 h-8 text-slate-500 mb-2"></i>
+              <p class="text-sm font-medium text-slate-300">Camera unavailable or blocked</p>
+              <p class="text-xs text-slate-400 mt-1">Use <strong>Upload Photo</strong> above or tap stickers on the right to enter colors.</p>
+            </div>
+          </div>
+
+          <!-- Grid Alignment Sliders (great for uploaded photos) -->
+          <div class="grid grid-cols-3 gap-2 bg-slate-800/50 p-2.5 rounded-xl border border-slate-800 text-[11px] text-slate-400">
+            <label class="flex flex-col gap-1">
+              <span>Grid Size</span>
+              <input id="grid-scale" type="range" min="30" max="90" value="62" class="accent-sky-500" />
+            </label>
+            <label class="flex flex-col gap-1">
+              <span>Offset X</span>
+              <input id="grid-ox" type="range" min="-30" max="30" value="0" class="accent-sky-500" />
+            </label>
+            <label class="flex flex-col gap-1">
+              <span>Offset Y</span>
+              <input id="grid-oy" type="range" min="-30" max="30" value="0" class="accent-sky-500" />
+            </label>
+          </div>
+
+          <button id="btn-capture-face" class="w-full py-2.5 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-bold text-sm flex items-center justify-center gap-2 transition shadow-lg shadow-emerald-500/20">
+            <i data-lucide="aperture" class="w-4 h-4"></i>
+            <span>Sample &amp; Save This Face</span>
+          </button>
+        </div>
+
+        <!-- Right: Sampled Face Preview + Manual Fix -->
+        <div class="md:col-span-5 flex flex-col justify-between gap-4 bg-slate-800/40 p-4 rounded-xl border border-slate-800">
+          <div>
+            <div class="flex items-center justify-between mb-2">
+              <h4 class="text-sm font-semibold text-white">Face Preview &amp; Quick Fix</h4>
+              <span id="scan-face-badge" class="text-xs font-bold px-2 py-0.5 rounded bg-slate-800 text-slate-300">F</span>
+            </div>
+            <p class="text-xs text-slate-400 mb-3">Tap any sticker below to cycle/fix its color if lighting misread a tile.</p>
+            <div id="scan-preview-grid" class="grid gap-1.5 w-44 h-44 mx-auto bg-slate-950 p-2 rounded-xl border border-slate-700"></div>
+          </div>
+
+          <div class="flex flex-col gap-2">
+            <div id="scan-status-summary" class="text-xs text-slate-400 text-center"></div>
+            <button id="btn-apply-scan" class="w-full py-2.5 rounded-xl bg-indigo-500 hover:bg-indigo-400 text-white font-semibold text-sm flex items-center justify-center gap-2 transition">
+              <i data-lucide="check-circle" class="w-4 h-4"></i>
+              <span>Apply to Cube &amp; Solve</span>
+            </button>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Notation Guide Modal -->
+  <div id="modal-notation" class="fixed inset-0 z-50 hidden bg-slate-950/85 backdrop-blur-sm flex items-center justify-center p-4">
+    <div class="bg-slate-900 border border-slate-700 rounded-2xl max-w-xl w-full max-h-[90dvh] overflow-y-auto p-4 sm:p-5 shadow-2xl">
+      <div class="flex items-center justify-between mb-4">
+        <h3 class="text-base font-bold text-white flex items-center gap-2">
+          <i data-lucide="book-open" class="w-5 h-5 text-sky-400"></i>
+          <span>Rubik's Cube Move Notation</span>
+        </h3>
+        <button id="btn-close-notation" class="p-1.5 rounded-lg hover:bg-slate-800 text-slate-400 hover:text-white">
+          <i data-lucide="x" class="w-5 h-5"></i>
+        </button>
+      </div>
+      <div class="grid grid-cols-2 sm:grid-cols-3 gap-2.5 text-xs">
+        <div class="bg-slate-800/70 p-3 rounded-xl border border-slate-700/60">
+          <div class="mono font-bold text-sky-400 text-sm">U / D / R / L / F / B</div>
+          <p class="text-slate-300 mt-1">Turn that face <strong>90° clockwise</strong> (looking straight at it): Up, Down, Right, Left, Front, Back.</p>
+        </div>
+        <div class="bg-slate-800/70 p-3 rounded-xl border border-slate-700/60">
+          <div class="mono font-bold text-amber-400 text-sm">Prime ( ' ) e.g. R'</div>
+          <p class="text-slate-300 mt-1">Apostrophe means turn <strong>90° counter-clockwise</strong> (opposite direction).</p>
+        </div>
+        <div class="bg-slate-800/70 p-3 rounded-xl border border-slate-700/60">
+          <div class="mono font-bold text-emerald-400 text-sm">Double ( 2 ) e.g. U2</div>
+          <p class="text-slate-300 mt-1">Turn that face <strong>180°</strong> (two quarter-turns).</p>
+        </div>
+        <div class="bg-slate-800/70 p-3 rounded-xl border border-slate-700/60">
+          <div class="mono font-bold text-purple-400 text-sm">2U / 2R / Rw (4×4, 5×5)</div>
+          <p class="text-slate-300 mt-1"><strong>2U</strong> = inner slice; <strong>Rw</strong> = outer 2 layers together.</p>
+        </div>
+        <div class="bg-slate-800/70 p-3 rounded-xl border border-slate-700/60">
+          <div class="mono font-bold text-pink-400 text-sm">x / y / z (Rotations)</div>
+          <p class="text-slate-300 mt-1">Rotate the <strong>entire cube</strong> in your hands (like R, U, or F) to face a new side.</p>
+        </div>
+        <div class="bg-slate-800/70 p-3 rounded-xl border border-slate-700/60 col-span-2 sm:col-span-3">
+          <div class="mono font-bold text-teal-400 text-sm">△ Pyraminx: U / R / L / B &amp; u / r / l / b</div>
+          <p class="text-slate-300 mt-1"><strong>Uppercase</strong> turns a corner + middle layer <strong>120°</strong> clockwise (add <strong>'</strong> for counter-clockwise). <strong>Lowercase</strong> twists only the small outer tip.</p>
+        </div>
+      </div>
+    </div>
+  </div>
+
+<script>
+(() => {
+  'use strict';
+
+  // ============================================================================
+  // CONSTANTS & COLOR PALETTE
+  // ============================================================================
+  const FACES = ['U', 'D', 'F', 'B', 'R', 'L'];
+  const DEFAULT_COLORS = { U: 'W', D: 'Y', F: 'G', B: 'B', R: 'R', L: 'O' };
+  const COLOR_ORDER = ['W', 'Y', 'G', 'B', 'R', 'O'];
+  const COLOR_INFO = {
+    W: { name: 'White',  hex: '#f8fafc', text: '#0f172a', three: 0xf8fafc },
+    Y: { name: 'Yellow', hex: '#facc15', text: '#0f172a', three: 0xfacc15 },
+    G: { name: 'Green',  hex: '#16a34a', text: '#ffffff', three: 0x16a34a },
+    B: { name: 'Blue',   hex: '#2563eb', text: '#ffffff', three: 0x2563eb },
+    R: { name: 'Red',    hex: '#dc2626', text: '#ffffff', three: 0xdc2626 },
+    O: { name: 'Orange', hex: '#f97316', text: '#ffffff', three: 0xf97316 }
+  };
+
+  // ============================================================================
+  // N x N x N CUBE ENGINE
+  // ============================================================================
+  function createSolvedCube(N) {
+    const faces = {};
+    for (const f of FACES) faces[f] = new Array(N * N).fill(DEFAULT_COLORS[f]);
+    return { N, faces };
+  }
+
+
+  // ============================================================================
+  // 3-LEVEL PYRAMINX (TRIANGULAR RUBIK'S CUBE) ENGINE & SOLVER
+  // ============================================================================
+  const PYR_FACES = ['F', 'R', 'L', 'D'];
+  const PYR_COLOR_ORDER = ['G', 'R', 'B', 'Y'];
+  const PYR_A = 3.6;
+  const PYR_H = PYR_A * Math.sqrt(2 / 3);
+  const PYR_R_BASE = PYR_A / Math.sqrt(3);
+  const PYR_VERTS = {
+    U: [0, 0.75 * PYR_H, 0],
+    L: [-PYR_A / 2, -0.25 * PYR_H, PYR_R_BASE / 2],
+    R: [PYR_A / 2, -0.25 * PYR_H, PYR_R_BASE / 2],
+    B: [0, -0.25 * PYR_H, -PYR_R_BASE],
+  };
+  const PYR_FACE_VERTS = {
+    F: ['U', 'L', 'R'],
+    R: ['U', 'R', 'B'],
+    L: ['U', 'B', 'L'],
+    D: ['L', 'B', 'R'],
+  };
+  function pvSub(a, b) { return [a[0] - b[0], a[1] - b[1], a[2] - b[2]]; }
+  function pvDot(a, b) { return a[0] * b[0] + a[1] * b[1] + a[2] * b[2]; }
+  function pvLen(a) { return Math.hypot(a[0], a[1], a[2]); }
+  function pvNorm(a) { const l = pvLen(a); return [a[0] / l, a[1] / l, a[2] / l]; }
+  function pvCross(a, b) { return [a[1]*b[2]-a[2]*b[1], a[2]*b[0]-a[0]*b[2], a[0]*b[1]-a[1]*b[0]]; }
+  function pvRotate(p, axis, angle) {
+    const c = Math.cos(angle), s = Math.sin(angle);
+    const d = pvDot(axis, p), cr = pvCross(axis, p);
+    return [
+      p[0] * c + cr[0] * s + axis[0] * d * (1 - c),
+      p[1] * c + cr[1] * s + axis[1] * d * (1 - c),
+      p[2] * c + cr[2] * s + axis[2] * d * (1 - c),
+    ];
+  }
+  function getPyrTriVerts(face, r, c) {
+    const [va, vb, vc] = PYR_FACE_VERTS[face].map(k => PYR_VERTS[k]);
+    const pt = (row, col) => {
+      const wa = (3 - row) / 3, wb = (row - col) / 3, wc = col / 3;
+      return [
+        va[0] * wa + vb[0] * wb + vc[0] * wc,
+        va[1] * wa + vb[1] * wb + vc[1] * wc,
+        va[2] * wa + vb[2] * wb + vc[2] * wc,
+      ];
+    };
+    if (c % 2 === 0) {
+      const j = c / 2;
+      return [pt(r, j), pt(r + 1, j), pt(r + 1, j + 1)];
+    } else {
+      const j = (c - 1) / 2;
+      return [pt(r, j), pt(r + 1, j + 1), pt(r, j + 1)];
+    }
+  }
+  function getPyrStickerCenter(face, idx) {
+    const r = Math.floor(Math.sqrt(idx));
+    const c = idx - r * r;
+    const [p0, p1, p2] = getPyrTriVerts(face, r, c);
+    return [(p0[0]+p1[0]+p2[0])/3, (p0[1]+p1[1]+p2[1])/3, (p0[2]+p1[2]+p2[2])/3];
+  }
+  const PYR_STICKERS = [];
+  const PYR_CENTERS = [];
+  for (const f of PYR_FACES) {
+    for (let i = 0; i < 9; i++) {
+      PYR_STICKERS.push({ f, i });
+      PYR_CENTERS.push(getPyrStickerCenter(f, i));
+    }
+  }
+  const PYR_PERMS = {};
+  function buildPyrPerm(vKey, includeMid) {
+    const axis = pvNorm(PYR_VERTS[vKey]);
+    const threshold = includeMid ? (0.75 * PYR_H - (2 * PYR_H) / 3) : (0.75 * PYR_H - PYR_H / 3);
+    const angle = -2 * Math.PI / 3;
+    const perm = new Array(36).fill(-1);
+    for (let idx = 0; idx < 36; idx++) {
+      const p = PYR_CENTERS[idx];
+      if (pvDot(p, axis) > threshold) {
+        const rp = pvRotate(p, axis, angle);
+        let best = -1, bestD = 1e9;
+        for (let j = 0; j < 36; j++) {
+          const d = pvLen(pvSub(rp, PYR_CENTERS[j]));
+          if (d < bestD) { bestD = d; best = j; }
+        }
+        perm[idx] = best;
+      } else {
+        perm[idx] = idx;
+      }
+    }
+    return perm;
+  }
+  for (const k of ['U', 'R', 'L', 'B']) {
+    PYR_PERMS[k] = buildPyrPerm(k, true);
+    PYR_PERMS[k.toLowerCase()] = buildPyrPerm(k, false);
+  }
+  const PYR_TIP_GROUPS = {};
+  const PYR_CENTER_GROUPS = {};
+  for (const k of ['U', 'R', 'L', 'B']) {
+    const tipP = PYR_PERMS[k.toLowerCase()], midP = PYR_PERMS[k];
+    const axis = pvNorm(PYR_VERTS[k]);
+    PYR_TIP_GROUPS[k] = [];
+    const midOnly = [];
+    for (let i = 0; i < 36; i++) {
+      if (tipP[i] !== i) PYR_TIP_GROUPS[k].push(i);
+      else if (midP[i] !== i) midOnly.push({ i, proj: pvDot(PYR_CENTERS[i], axis) });
+    }
+    midOnly.sort((a, b) => b.proj - a.proj);
+    PYR_CENTER_GROUPS[k] = midOnly.slice(0, 3).map(o => o.i);
+  }
+  const PYR_IS_TIP_OR_CTR = new Set();
+  for (const k of ['U', 'R', 'L', 'B']) {
+    PYR_TIP_GROUPS[k].forEach(i => PYR_IS_TIP_OR_CTR.add(i));
+    PYR_CENTER_GROUPS[k].forEach(i => PYR_IS_TIP_OR_CTR.add(i));
+  }
+  const PYR_EDGE_STICKERS = [];
+  for (let i = 0; i < 36; i++) if (!PYR_IS_TIP_OR_CTR.has(i)) PYR_EDGE_STICKERS.push(i);
+  const PYR_EDGES = [];
+  const _pyrUsed = new Set();
+  for (const a of PYR_EDGE_STICKERS) {
+    if (_pyrUsed.has(a)) continue;
+    let bestB = -1, bestD = 1e9;
+    for (const b of PYR_EDGE_STICKERS) {
+      if (b === a || _pyrUsed.has(b)) continue;
+      const d = pvLen(pvSub(PYR_CENTERS[a], PYR_CENTERS[b]));
+      if (d < bestD) { bestD = d; bestB = b; }
+    }
+    _pyrUsed.add(a); _pyrUsed.add(bestB);
+    PYR_EDGES.push([a, bestB]);
+  }
+
+  function createSolvedPyr() {
+    return {
+      type: 'pyraminx',
+      N: 3,
+      faces: { F: Array(9).fill('G'), R: Array(9).fill('R'), L: Array(9).fill('B'), D: Array(9).fill('Y') }
+    };
+  }
+  function clonePyr(p) {
+    return { type: 'pyraminx', N: 3, faces: { F: [...p.faces.F], R: [...p.faces.R], L: [...p.faces.L], D: [...p.faces.D] } };
+  }
+  function isPyrSolved(p) {
+    return PYR_FACES.every(f => p.faces[f].every(c => c === p.faces[f][0]));
+  }
+  function pyrToArr(p) { return [...p.faces.F, ...p.faces.R, ...p.faces.L, ...p.faces.D]; }
+  function applyArrToPyr(arr, p) {
+    for (let i = 0; i < 9; i++) {
+      p.faces.F[i] = arr[i]; p.faces.R[i] = arr[9 + i]; p.faces.L[i] = arr[18 + i]; p.faces.D[i] = arr[27 + i];
+    }
+  }
+  function applyPyrMove(p, moveStr) {
+    const isPrime = moveStr.endsWith("'");
+    const base = isPrime ? moveStr.slice(0, -1) : moveStr;
+    const perm = PYR_PERMS[base];
+    if (!perm) return;
+    let cur = pyrToArr(p);
+    const turns = isPrime ? 2 : 1;
+    for (let t = 0; t < turns; t++) {
+      const next = new Array(36);
+      for (let i = 0; i < 36; i++) next[perm[i]] = cur[i];
+      cur = next;
+    }
+    applyArrToPyr(cur, p);
+  }
+  function generatePyrScramble(len = 16) {
+    const mvs = ['U', "U'", 'R', "R'", 'L', "L'", 'B', "B'", 'u', "u'", 'r', "r'", 'l', "l'", 'b', "b'"];
+    const out = [];
+    let last = '';
+    for (let i = 0; i < len; i++) {
+      const cands = mvs.filter(m => m[0].toLowerCase() !== last);
+      const mv = cands[Math.floor(Math.random() * cands.length)];
+      out.push(mv);
+      last = mv[0].toLowerCase();
+    }
+    return out;
+  }
+  function validatePyraminx(p) {
+    const counts = { G: 0, R: 0, B: 0, Y: 0 };
+    for (const f of PYR_FACES) for (const c of p.faces[f]) counts[c] = (counts[c] || 0) + 1;
+    const wrong = [];
+    for (const col of PYR_COLOR_ORDER) {
+      if (counts[col] !== 9) wrong.push(`${COLOR_INFO[col].name}: ${counts[col]}/9`);
+    }
+    if (wrong.length > 0) return { ok: false, msg: `Sticker counts must be 9 per color. Fix: ${wrong.join(', ')}` };
+    return { ok: true, msg: 'Valid 3-level Pyraminx color counts (9 of each color).' };
+  }
+  function solvePyraminx(inputPyr) {
+    const pWork = clonePyr(inputPyr);
+    const stages = [];
+    const curArr = pyrToArr(pWork);
+    const validCols = new Set(PYR_COLOR_ORDER);
+    if (curArr.some(c => !validCols.has(c))) return { solved: false, stages: [] };
+
+    const targetColor = {};
+    const oppFace = { U: 'D', R: 'L', L: 'R', B: 'F' };
+    for (const k of ['U', 'R', 'L', 'B']) {
+      const present = new Set(PYR_CENTER_GROUPS[k].map(idx => curArr[idx]));
+      const missing = PYR_COLOR_ORDER.filter(c => !present.has(c));
+      if (missing.length !== 1) return { solved: false, stages: [] };
+      targetColor[oppFace[k]] = missing[0];
+    }
+    if (new Set(Object.values(targetColor)).size !== 4) return { solved: false, stages: [] };
+
+    const names = { U: 'Top (U)', R: 'Right (R)', L: 'Left (L)', B: 'Back (B)' };
+
+    // Stage 1: Align the 4 Axial Centers
+    const s1Moves = [];
+    for (const k of ['U', 'R', 'L', 'B']) {
+      const cIdx = PYR_CENTER_GROUPS[k].find(i => PYR_STICKERS[i].f === PYR_STICKERS[PYR_TIP_GROUPS[k][0]].f);
+      const want = targetColor[PYR_STICKERS[cIdx].f];
+      if (pyrToArr(pWork)[cIdx] === want) continue;
+      const cw = clonePyr(pWork); applyPyrMove(cw, k);
+      if (pyrToArr(cw)[cIdx] === want) {
+        applyPyrMove(pWork, k);
+        s1Moves.push({ move: k, note: `Turn the ${names[k]} corner layer clockwise 120° to match its centers.` });
+      } else {
+        applyPyrMove(pWork, k + "'");
+        s1Moves.push({ move: k + "'", note: `Turn the ${names[k]} corner layer counter-clockwise 120° to match its centers.` });
+      }
+    }
+    stages.push({
+      name: 'Align the 4 Centers',
+      desc: 'Rotate each main corner layer so all 3 center triangles around every tip match their face colors.',
+      tip: 'Once the centers line up, every edge piece knows its exact home slot!',
+      moves: s1Moves,
+    });
+
+    const BASE_MOVES = ['U', "U'", 'R', "R'", 'L', "L'", 'B', "B'"];
+    const dEdges = PYR_EDGES.filter(([i, j]) => PYR_STICKERS[i].f === 'D' || PYR_STICKERS[j].f === 'D');
+    const dCenters = [...PYR_CENTER_GROUPS.R, ...PYR_CENTER_GROUPS.L, ...PYR_CENTER_GROUPS.B];
+
+    function bfsFast(startArr, goalFn, allowedMoves, maxDepth, keyFn) {
+      if (goalFn(startArr)) return [];
+      const visited = new Set([keyFn(startArr)]);
+      const queue = [{ arr: startArr, path: [] }];
+      let head = 0;
+      while (head < queue.length) {
+        const node = queue[head++];
+        if (node.path.length >= maxDepth) continue;
+        const lastBase = node.path.length > 0 ? node.path[node.path.length - 1][0] : '';
+        for (const mv of allowedMoves) {
+          if (mv[0] === lastBase) continue;
+          const perm = PYR_PERMS[mv[0]];
+          const isPrime = mv.endsWith("'");
+          const nextArr = new Array(36);
+          if (!isPrime) { for (let i = 0; i < 36; i++) nextArr[perm[i]] = node.arr[i]; }
+          else { for (let i = 0; i < 36; i++) nextArr[i] = node.arr[perm[i]]; }
+          const nextPath = node.path.concat(mv);
+          if (goalFn(nextArr)) return nextPath;
+          const k = keyFn(nextArr);
+          if (!visited.has(k)) { visited.add(k); queue.push({ arr: nextArr, path: nextPath }); }
+        }
+      }
+      return null;
+    }
+
+    function bfsBidirectional(startArr, goalArr, allowedMoves, maxHalfDepth, keyFn) {
+      const startK = keyFn(startArr), goalK = keyFn(goalArr);
+      if (startK === goalK) return [];
+      const fwdVis = new Map([[startK, []]]);
+      const bwdVis = new Map([[goalK, []]]);
+      let fwdQ = [{ arr: startArr, path: [] }];
+      let bwdQ = [{ arr: goalArr, path: [] }];
+      const inv = p => p.slice().reverse().map(m => m.endsWith("'") ? m.slice(0, -1) : m + "'");
+      const expand = (q, vis, otherVis, isFwd) => {
+        const nextQ = [];
+        for (const node of q) {
+          const lastBase = node.path.length > 0 ? node.path[node.path.length - 1][0] : '';
+          for (const mv of allowedMoves) {
+            if (mv[0] === lastBase) continue;
+            const perm = PYR_PERMS[mv[0]];
+            const isPrime = mv.endsWith("'");
+            const nextArr = new Array(36);
+            if (!isPrime) { for (let i = 0; i < 36; i++) nextArr[perm[i]] = node.arr[i]; }
+            else { for (let i = 0; i < 36; i++) nextArr[i] = node.arr[perm[i]]; }
+            const k = keyFn(nextArr);
+            const nextPath = node.path.concat(mv);
+            if (otherVis.has(k)) {
+              const otherP = otherVis.get(k);
+              return isFwd ? nextPath.concat(inv(otherP)) : otherP.concat(inv(nextPath));
+            }
+            if (!vis.has(k)) { vis.set(k, nextPath); nextQ.push({ arr: nextArr, path: nextPath }); }
+          }
+        }
+        return { nextQ };
+      };
+      for (let d = 0; d < maxHalfDepth; d++) {
+        if (fwdQ.length <= bwdQ.length) {
+          const res = expand(fwdQ, fwdVis, bwdVis, true);
+          if (Array.isArray(res)) return res;
+          fwdQ = res.nextQ;
+        } else {
+          const res = expand(bwdQ, bwdVis, fwdVis, false);
+          if (Array.isArray(res)) return res;
+          bwdQ = res.nextQ;
+        }
+      }
+      return null;
+    }
+
+    // Stage 2: Solve the 3 Bottom (Down/Yellow) Edges
+    const s2Moves = [];
+    const solvedSoFar = [];
+    for (let ei = 0; ei < dEdges.length; ei++) {
+      const edge = dEdges[ei];
+      solvedSoFar.push(edge);
+      const checkList = [...solvedSoFar];
+      const wantA = targetColor[PYR_STICKERS[edge[0]].f];
+      const wantB = targetColor[PYR_STICKERS[edge[1]].f];
+      const keyFn = (arr) => {
+        let s = '';
+        for (const c of dCenters) s += arr[c];
+        for (const [i, j] of checkList) s += arr[i] + arr[j];
+        for (const [i, j] of PYR_EDGES) {
+          if ((arr[i] === wantA && arr[j] === wantB) || (arr[i] === wantB && arr[j] === wantA)) {
+            s += i + ':' + (arr[i] === wantA ? '0' : '1');
+          }
+        }
+        return s;
+      };
+      const path = bfsFast(
+        pyrToArr(pWork),
+        (arr) => checkList.every(([i, j]) => arr[i] === targetColor[PYR_STICKERS[i].f] && arr[j] === targetColor[PYR_STICKERS[j].f]) &&
+                 dCenters.every(idx => arr[idx] === targetColor[PYR_STICKERS[idx].f]),
+        BASE_MOVES, 8, keyFn
+      );
+      if (!path) return { solved: false, stages: [] };
+      for (const mv of path) {
+        applyPyrMove(pWork, mv);
+        const dir = mv.endsWith("'") ? 'counter-clockwise' : 'clockwise';
+        s2Moves.push({ move: mv, note: `Bottom edge ${ei + 1}/3: Turn ${names[mv[0]]} ${dir} 120° to seat it.` });
+      }
+    }
+    stages.push({
+      name: 'Solve the Bottom Layer Edges',
+      desc: 'Insert the 3 bottom (Down face) edge pieces one by one so the base triangle and lower ring match.',
+      tip: 'Keep the base face pointed down while bringing matching edges into place with short R, L, and U turns.',
+      moves: s2Moves,
+    });
+
+    // Stage 3: Solve the Top Layer (Last 3 Edges + Top Center)
+    const nonTipIndices = [];
+    for (let i = 0; i < 36; i++) {
+      let isTip = false;
+      for (const k of ['U', 'R', 'L', 'B']) {
+        if (PYR_TIP_GROUPS[k].includes(i)) { isTip = true; break; }
+      }
+      if (!isTip) nonTipIndices.push(i);
+    }
+    const topKeyFn = (arr) => { let s = ''; for (const idx of nonTipIndices) s += arr[idx]; return s; };
+    const goalArr = Array.from({ length: 36 }, (_, idx) => targetColor[PYR_STICKERS[idx].f]);
+    const finalPath = bfsBidirectional(pyrToArr(pWork), goalArr, BASE_MOVES, 10, topKeyFn);
+    if (!finalPath) return { solved: false, stages: [] };
+    const s3Moves = [];
+    for (let i = 0; i < finalPath.length; i++) {
+      const mv = finalPath[i];
+      applyPyrMove(pWork, mv);
+      const dir = mv.endsWith("'") ? 'counter-clockwise' : 'clockwise';
+      s3Moves.push({ move: mv, note: `Top layer (${i + 1}/${finalPath.length}): Turn ${names[mv[0]]} ${dir} 120°.` });
+    }
+    stages.push({
+      name: 'Solve the Top Layer Edges',
+      desc: 'Cycle and orient the last 3 top-layer edges while keeping the bottom layer untouched.',
+      tip: 'No parity cases exist on a 3-level Pyraminx — the last layer always finishes cleanly in a few turns.',
+      moves: s3Moves,
+    });
+
+    // Stage 4: Twist the 4 Small Tips
+    const s4Moves = [];
+    for (const k of ['U', 'R', 'L', 'B']) {
+      const tIdx = PYR_TIP_GROUPS[k][0];
+      const cIdx = PYR_CENTER_GROUPS[k].find(i => PYR_STICKERS[i].f === PYR_STICKERS[tIdx].f);
+      if (pyrToArr(pWork)[tIdx] === pyrToArr(pWork)[cIdx]) continue;
+      const cw = clonePyr(pWork); applyPyrMove(cw, k.toLowerCase());
+      if (pyrToArr(cw)[tIdx] === pyrToArr(cw)[cIdx]) {
+        applyPyrMove(pWork, k.toLowerCase());
+        s4Moves.push({ move: k.toLowerCase(), note: `Twist the small ${names[k]} tip clockwise to finish that corner!` });
+      } else {
+        applyPyrMove(pWork, k.toLowerCase() + "'");
+        s4Moves.push({ move: k.toLowerCase() + "'", note: `Twist the small ${names[k]} tip counter-clockwise to finish that corner!` });
+      }
+    }
+    stages.push({
+      name: 'Twist the 4 Tips',
+      desc: 'Give each tiny outer tip a final twist so its 3 stickers match the solved centers right beside it.',
+      tip: 'Lowercase letters (u, r, l, b) mean twist only the small tip, not the whole corner layer.',
+      moves: s4Moves,
+    });
+
+    return { solved: isPyrSolved(pWork), stages };
+  }
+
+  function cloneCube(cube) {
+    if (cube.type === "pyraminx") return clonePyr(cube);
+    const faces = {};
+    for (const f of FACES) faces[f] = cube.faces[f].slice();
+    return { N: cube.N, faces };
+  }
+
+  function isCubeSolved(cube) {
+    if (cube.type === "pyraminx") return isPyrSolved(cube);
+    for (const f of FACES) {
+      const arr = cube.faces[f];
+      const c = arr[0];
+      for (let i = 1; i < arr.length; i++) if (arr[i] !== c) return false;
+    }
+    return true;
+  }
+
+  const permCache = {};
+  function getStickerCoord(N, f, r, c) {
+    const half = (N - 1) / 2;
+    const dist = half + 0.5;
+    switch (f) {
+      case 'U': return { x: c - half, y: dist, z: r - half, nx: 0, ny: 1, nz: 0 };
+      case 'D': return { x: c - half, y: -dist, z: half - r, nx: 0, ny: -1, nz: 0 };
+      case 'F': return { x: c - half, y: half - r, z: dist, nx: 0, ny: 0, nz: 1 };
+      case 'B': return { x: half - c, y: half - r, z: -dist, nx: 0, ny: 0, nz: -1 };
+      case 'R': return { x: dist, y: half - r, z: half - c, nx: 1, ny: 0, nz: 0 };
+      case 'L': return { x: -dist, y: half - r, z: c - half, nx: -1, ny: 0, nz: 0 };
+    }
+  }
+
+  function rotatePointCW(p, axis) {
+    const { x, y, z, nx, ny, nz } = p;
+    switch (axis) {
+      case 'U': return { x: -z, y, z: x, nx: -nz, ny, nz: nx };
+      case 'D': return { x: z, y, z: -x, nx: nz, ny, nz: -nx };
+      case 'R': return { x, y: z, z: -y, nx, ny: nz, nz: -ny };
+      case 'L': return { x, y: -z, z: y, nx, ny: -nz, nz: ny };
+      case 'F': return { x: y, y: -x, z, nx: ny, ny: -nx, nz };
+      case 'B': return { x: -y, y: x, z, nx: -ny, ny: nx, nz };
+    }
+  }
+
+  function getSliceCoord(N, axis, p) {
+    const half = (N - 1) / 2;
+    const clamp = (v) => Math.max(-half, Math.min(half, v));
+    const cx = Math.round(clamp(p.x) + half);
+    const cy = Math.round(clamp(p.y) + half);
+    const cz = Math.round(clamp(p.z) + half);
+    switch (axis) {
+      case 'U': return (N - 1) - cy;
+      case 'D': return cy;
+      case 'R': return (N - 1) - cx;
+      case 'L': return cx;
+      case 'F': return (N - 1) - cz;
+      case 'B': return cz;
+    }
+  }
+
+  function getLayerPerm(N, axis, layerIdx) {
+    const key = `${N}_${axis}_${layerIdx}`;
+    if (permCache[key]) return permCache[key];
+    const coordMap = new Map();
+    const stickers = [];
+    const round2 = (v) => Math.round(v * 2) / 2;
+    for (let fi = 0; fi < 6; fi++) {
+      const f = FACES[fi];
+      for (let r = 0; r < N; r++) {
+        for (let c = 0; c < N; c++) {
+          const idx = fi * N * N + r * N + c;
+          const p = getStickerCoord(N, f, r, c);
+          coordMap.set(`${round2(p.x)},${round2(p.y)},${round2(p.z)},${p.nx},${p.ny},${p.nz}`, idx);
+          stickers.push({ idx, p });
+        }
+      }
+    }
+    const cycles = [];
+    for (const s of stickers) {
+      if (getSliceCoord(N, axis, s.p) === layerIdx) {
+        const rp = rotatePointCW(s.p, axis);
+        const toIdx = coordMap.get(`${round2(rp.x)},${round2(rp.y)},${round2(rp.z)},${rp.nx},${rp.ny},${rp.nz}`);
+        cycles.push([s.idx, toIdx]);
+      }
+    }
+    permCache[key] = cycles;
+    return cycles;
+  }
+
+  function parseMove(moveStr, N) {
+    let m = moveStr.trim();
+    let count = 1;
+    if (m.endsWith('2')) { count = 2; m = m.slice(0, -1); }
+    else if (m.endsWith("'")) { count = 3; m = m.slice(0, -1); }
+    let axis = null, layers = [];
+    if (['U', 'D', 'L', 'R', 'F', 'B'].includes(m)) { axis = m; layers = [0]; }
+    else if (m.length === 2 && m[1] === 'w' && ['U', 'D', 'L', 'R', 'F', 'B'].includes(m[0])) { axis = m[0]; layers = [0, 1]; }
+    else if (m.length === 2 && m[0] >= '2' && m[0] <= '5' && ['U', 'D', 'L', 'R', 'F', 'B'].includes(m[1])) { axis = m[1]; layers = [parseInt(m[0], 10) - 1]; }
+    else if (m === 'M') { axis = 'L'; for (let i = 1; i < N - 1; i++) layers.push(i); }
+    else if (m === 'E') { axis = 'D'; for (let i = 1; i < N - 1; i++) layers.push(i); }
+    else if (m === 'S') { axis = 'F'; for (let i = 1; i < N - 1; i++) layers.push(i); }
+    else if (m === 'x') { axis = 'R'; for (let i = 0; i < N; i++) layers.push(i); }
+    else if (m === 'y') { axis = 'U'; for (let i = 0; i < N; i++) layers.push(i); }
+    else if (m === 'z') { axis = 'F'; for (let i = 0; i < N; i++) layers.push(i); }
+    else throw new Error('Unknown move: ' + moveStr);
+    return { axis, layers, count };
+  }
+
+  function applyMove(cube, moveStr) {
+    if (cube.type === "pyraminx") return applyPyrMove(cube, moveStr);
+    const N = cube.N;
+    const { axis, layers, count } = parseMove(moveStr, N);
+    const nn = N * N;
+    const flat = new Array(6 * nn);
+    for (let fi = 0; fi < 6; fi++) {
+      const f = FACES[fi];
+      for (let i = 0; i < nn; i++) flat[fi * nn + i] = cube.faces[f][i];
+    }
+    for (let c = 0; c < count; c++) {
+      const next = flat.slice();
+      for (const layerIdx of layers) {
+        if (layerIdx >= N) continue;
+        for (const [fromIdx, toIdx] of getLayerPerm(N, axis, layerIdx)) next[toIdx] = flat[fromIdx];
+      }
+      for (let i = 0; i < 6 * nn; i++) flat[i] = next[i];
+    }
+    for (let fi = 0; fi < 6; fi++) {
+      const f = FACES[fi];
+      for (let i = 0; i < nn; i++) cube.faces[f][i] = flat[fi * nn + i];
+    }
+  }
+
+  function applyMoves(cube, moves) { for (const m of moves) applyMove(cube, m); }
+  function invertMove(m) { return m.endsWith('2') ? m : m.endsWith("'") ? m.slice(0, -1) : m + "'"; }
+
+  function generateScramble(N, len = 22) {
+    const bases = ['U', 'D', 'L', 'R', 'F', 'B'];
+    const all = [...bases];
+    if (N >= 4) for (const b of bases) all.push(b + 'w');
+    if (N >= 5) for (const b of bases) all.push('2' + b);
+    const suffixes = ['', "'", '2'];
+    const seq = [];
+    let prevAxis = '';
+    for (let i = 0; i < len; i++) {
+      let pick;
+      do {
+        pick = all[Math.floor(Math.random() * all.length)];
+      } while (pick.replace(/^[2345]/, '').replace('w', '') === prevAxis);
+      prevAxis = pick.replace(/^[2345]/, '').replace('w', '');
+      seq.push(pick + suffixes[Math.floor(Math.random() * 3)]);
+    }
+    return seq;
+  }
+
+  function validateCube(cube) {
+    if (cube.type === "pyraminx") return validatePyraminx(cube);
+    const N = cube.N;
+    const expected = N * N;
+    const counts = { W: 0, Y: 0, G: 0, B: 0, R: 0, O: 0 };
+    for (const f of FACES) {
+      for (const c of cube.faces[f]) counts[c] = (counts[c] || 0) + 1;
+    }
+    const wrong = [];
+    for (const col of COLOR_ORDER) {
+      if (counts[col] !== expected) wrong.push(`${COLOR_INFO[col].name}: ${counts[col]}/${expected}`);
+    }
+    if (wrong.length > 0) {
+      return { ok: false, msg: `Sticker counts must be ${expected} per color. Fix: ${wrong.join(', ')}` };
+    }
+    if (N % 2 === 1) {
+      const mid = Math.floor(N * N / 2);
+      const centers = new Set(FACES.map(f => cube.faces[f][mid]));
+      if (centers.size !== 6) {
+        return { ok: false, msg: 'All 6 center stickers must be different colors.' };
+      }
+    }
+    return { ok: true, msg: `Valid ${N}×${N}×${N} color counts (${expected} of each color).` };
+  }
+
+  // ============================================================================
+  // 2x2, 3x3, 4x4, 5x5 BEGINNER LAYER-BY-LAYER SOLVERS
+  // ============================================================================
+  function solve2x2(inputCube) {
+    const cube = cloneCube(inputCube);
+    const stages = [];
+    const addStage = (title, description, tip) => { const st = { title, description, tip, moves: [] }; stages.push(st); return st; };
+    const exec = (st, list, note) => { for (const m of list) { applyMove(cube, m); st.moves.push({ move: m, note: note || '' }); } };
+
+    function getCorner2(pos) {
+      const f = cube.faces;
+      switch (pos) {
+        case 'UFR': return [f.U[3], f.F[1], f.R[0]];
+        case 'UBR': return [f.U[1], f.R[1], f.B[0]];
+        case 'UBL': return [f.U[0], f.B[1], f.L[0]];
+        case 'UFL': return [f.U[2], f.L[1], f.F[0]];
+        case 'DFR': return [f.D[1], f.R[2], f.F[3]];
+        case 'DBR': return [f.D[3], f.B[2], f.R[3]];
+        case 'DBL': return [f.D[2], f.L[2], f.B[3]];
+        case 'DFL': return [f.D[0], f.F[2], f.L[3]];
+      }
+    }
+    const allC = ['UFR', 'UBR', 'UBL', 'UFL', 'DFR', 'DBR', 'DBL', 'DFL'];
+    const findC = (cols) => { const s = cols.slice().sort().join(''); return allC.find(p => getCorner2(p).slice().sort().join('') === s); };
+
+    const s1 = addStage('Stage 1: White Layer', 'Place all 4 White corners on Top (U) with matching side colors, then flip White to the bottom.', 'Position each White corner below Front-Right (UFR) and repeat R\' D\' R D until it locks in.');
+    function solveCornerToUFR(cols) {
+      let pos = findC(cols);
+      if (!pos) return;
+      if (pos === 'UBL') exec(s1, ['B', 'D', "B'"], 'Pop corner out of UBL');
+      else if (pos === 'UBR') exec(s1, ['R', 'D2', "R'"], 'Pop corner out of UBR');
+      else if (pos === 'UFL') exec(s1, ['L', 'D', "L'"], 'Pop corner out of UFL');
+      pos = findC(cols);
+      if (pos === 'DFL') exec(s1, ['D'], 'Move corner under UFR');
+      else if (pos === 'DBL') exec(s1, ['D2'], 'Move corner under UFR');
+      else if (pos === 'DBR') exec(s1, ["D'"], 'Move corner under UFR');
+      let g = 0;
+      while (!(cube.faces.U[3] === cols[0] && cube.faces.F[1] === cols[1]) && g++ < 6) {
+        exec(s1, ["R'", "D'", 'R', 'D'], 'Insert corner using R\' D\' R D');
+      }
+    }
+    solveCornerToUFR(['W', 'R', 'B']); exec(s1, ['y'], 'Rotate cube to next corner slot');
+    solveCornerToUFR(['W', 'B', 'O']); exec(s1, ['y'], 'Rotate cube to next corner slot');
+    solveCornerToUFR(['W', 'O', 'G']); exec(s1, ['y'], 'Rotate cube to next corner slot');
+    solveCornerToUFR(['W', 'G', 'R']);
+    exec(s1, ['z2'], 'Flip cube upside down: White is now on Bottom, Yellow on Top');
+
+    const s2 = addStage('Stage 2: Position Yellow Corners', 'Move all 4 Yellow corners into their right spots on Top (U).', 'Use U turns to match 1 corner, hold it at Front-Right (UFR), and apply Niklas: U R U\' L\' U R\' U\' L.');
+    const isInPlace = (pos) => {
+      const f = cube.faces;
+      const cols = getCorner2(pos).slice().sort().join('');
+      let t;
+      if (pos === 'UFR') t = ['Y', f.F[3], f.R[2]].sort().join('');
+      if (pos === 'UBR') t = ['Y', f.R[3], f.B[2]].sort().join('');
+      if (pos === 'UBL') t = ['Y', f.B[3], f.L[2]].sort().join('');
+      if (pos === 'UFL') t = ['Y', f.L[3], f.F[2]].sort().join('');
+      return cols === t;
+    };
+    const countC = () => ['UFR', 'UBR', 'UBL', 'UFL'].filter(isInPlace).length;
+    let g2 = 0;
+    while (countC() < 4 && g2++ < 10) {
+      let bestU = 0, bestS = -1;
+      for (let u = 0; u < 4; u++) {
+        const c = countC(), sc = c === 4 ? 100 : (c === 1 ? 50 : c);
+        if (sc > bestS) { bestS = sc; bestU = u; }
+        applyMove(cube, 'U');
+      }
+      if (bestU === 1) exec(s2, ['U'], 'Align matching Yellow corner');
+      else if (bestU === 2) exec(s2, ['U2'], 'Align matching Yellow corner');
+      else if (bestU === 3) exec(s2, ["U'"], 'Align matching Yellow corner');
+      if (countC() === 4) break;
+      if (countC() === 1) {
+        let yg = 0;
+        while (!isInPlace('UFR') && yg++ < 4) exec(s2, ['y'], 'Hold correct corner at UFR');
+      }
+      exec(s2, ['U', 'R', "U'", "L'", 'U', "R'", "U'", 'L'], 'Cycle 3 corners (Niklas)');
+    }
+
+    const s3 = addStage('Stage 3: Orient Yellow Corners', 'Twist each Yellow corner until Yellow faces Up, then align Top (U).', 'Repeat R\' D\' R D on each unoriented corner at Front-Right (UFR), turning only U between corners.');
+    for (let i = 0; i < 4; i++) {
+      let g = 0;
+      while (cube.faces.U[3] !== 'Y' && g++ < 6) exec(s3, ["R'", "D'", 'R', 'D'], 'Twist UFR corner');
+      if (i < 3) exec(s3, ['U'], 'Bring next Yellow corner to UFR');
+    }
+    let ga = 0;
+    while (cube.faces.F[0] !== cube.faces.F[2] && ga++ < 4) exec(s3, ['U'], 'Align top layer');
+    return { solved: isCubeSolved(cube), stages };
+  }
+
+  function solve3x3(inputCube) {
+    const cube = cloneCube(inputCube);
+    const stages = [];
+    const addStage = (title, description, tip) => { const st = { title, description, tip, moves: [] }; stages.push(st); return st; };
+    const exec = (st, list, note) => { for (const m of list) { applyMove(cube, m); st.moves.push({ move: m, note: note || '' }); } };
+
+    const s0 = addStage('Stage 1: The White Cross', 'Form a White cross on Top (U) with each edge matching its side center.', 'Bring each White edge to the Bottom (D), align it under its slot, and flip it up with F2 (or F\' U\' R U).');
+    if (cube.faces.D[4] === 'W') exec(s0, ['x2'], 'Put White center on Top');
+    else if (cube.faces.F[4] === 'W') exec(s0, ['x'], 'Put White center on Top');
+    else if (cube.faces.B[4] === 'W') exec(s0, ["x'"], 'Put White center on Top');
+    else if (cube.faces.R[4] === 'W') exec(s0, ["z'"], 'Put White center on Top');
+    else if (cube.faces.L[4] === 'W') exec(s0, ['z'], 'Put White center on Top');
+
+    if (cube.faces.R[4] === 'G') exec(s0, ['y'], 'Put Green center in Front');
+    else if (cube.faces.B[4] === 'G') exec(s0, ['y2'], 'Put Green center in Front');
+    else if (cube.faces.L[4] === 'G') exec(s0, ["y'"], 'Put Green center in Front');
+
+    const crossEdges = [
+      { name: 'White-Green', col: 'G' }, { name: 'White-Red', col: 'R' },
+      { name: 'White-Blue', col: 'B' },  { name: 'White-Orange', col: 'O' }
+    ];
+    const findEdge3 = (col) => {
+      const f = cube.faces;
+      const map = [
+        ['UF', f.U[7], f.F[1]], ['UR', f.U[5], f.R[1]], ['UB', f.U[1], f.B[1]], ['UL', f.U[3], f.L[1]],
+        ['FR', f.F[5], f.R[3]], ['FL', f.F[3], f.L[5]], ['BR', f.B[3], f.R[5]], ['BL', f.B[5], f.L[3]],
+        ['DF', f.D[1], f.F[7]], ['DR', f.D[5], f.R[7]], ['DB', f.D[7], f.B[7]], ['DL', f.D[3], f.L[7]]
+      ];
+      for (const [pos, a, b] of map) if ((a === 'W' && b === col) || (a === col && b === 'W')) return pos;
+      return null;
+    };
+    for (let i = 0; i < 4; i++) {
+      const { name, col } = crossEdges[i];
+      if (!(cube.faces.U[7] === 'W' && cube.faces.F[1] === col)) {
+        let pos = findEdge3(col);
+        if (pos === 'UF') exec(s0, ['F2'], `Move ${name} to bottom`);
+        else if (pos === 'UR') exec(s0, ['R2'], `Move ${name} to bottom`);
+        else if (pos === 'UB') exec(s0, ['B2'], `Move ${name} to bottom`);
+        else if (pos === 'UL') exec(s0, ['L2'], `Move ${name} to bottom`);
+        else if (pos === 'FR') exec(s0, ["R'", "D'", 'R'], `Pop ${name} to bottom`);
+        else if (pos === 'FL') exec(s0, ['L', 'D', "L'"], `Pop ${name} to bottom`);
+        else if (pos === 'BR') exec(s0, ['R', 'D', "R'"], `Pop ${name} to bottom`);
+        else if (pos === 'BL') exec(s0, ["L'", "D'", 'L'], `Pop ${name} to bottom`);
+        pos = findEdge3(col);
+        if (pos === 'DR') exec(s0, ["D'"], `Align ${name} under Front`);
+        else if (pos === 'DB') exec(s0, ['D2'], `Align ${name} under Front`);
+        else if (pos === 'DL') exec(s0, ['D'], `Align ${name} under Front`);
+        if (cube.faces.D[1] === 'W') exec(s0, ['F2'], `Flip ${name} into White Cross`);
+        else exec(s0, ["F'", "U'", 'R', 'U'], `Insert flipped ${name} into White Cross`);
+      }
+      exec(s0, ['y'], 'Rotate to next White Cross slot');
+    }
+
+    const s2 = addStage('Stage 2: White Corners (First Layer)', 'Insert all 4 White corners to finish the White face and first layer.', 'Place each White corner under Front-Right (UFR) and repeat R\' D\' R D, then flip White to the bottom.');
+    const getCorner3 = (c, pos) => {
+      const f = c.faces;
+      switch (pos) {
+        case 'UFR': return [f.U[8], f.F[2], f.R[0]];
+        case 'UBR': return [f.U[2], f.R[2], f.B[0]];
+        case 'UBL': return [f.U[0], f.B[2], f.L[0]];
+        case 'UFL': return [f.U[6], f.L[2], f.F[0]];
+        case 'DFR': return [f.D[2], f.R[6], f.F[8]];
+        case 'DBR': return [f.D[8], f.B[6], f.R[8]];
+        case 'DBL': return [f.D[6], f.L[6], f.B[8]];
+        case 'DFL': return [f.D[0], f.F[6], f.L[8]];
+      }
+    };
+    const allC3 = ['UFR', 'UBR', 'UBL', 'UFL', 'DFR', 'DBR', 'DBL', 'DFL'];
+    const slots = [
+      { name: 'White-Green-Red', cols: ['W', 'G', 'R'] },
+      { name: 'White-Red-Blue', cols: ['W', 'R', 'B'] },
+      { name: 'White-Blue-Orange', cols: ['W', 'B', 'O'] },
+      { name: 'White-Orange-Green', cols: ['W', 'O', 'G'] }
+    ];
+    for (let i = 0; i < 4; i++) {
+      const slot = slots[i], sorted = slot.cols.slice().sort().join('');
+      const findIt = () => allC3.find(p => getCorner3(cube, p).slice().sort().join('') === sorted);
+      let pos = findIt();
+      if (!(pos === 'UFR' && cube.faces.U[8] === 'W' && cube.faces.F[2] === slot.cols[1])) {
+        if (pos === 'UFR') exec(s2, ["R'", "D'", 'R', 'D'], 'Pop corner out of UFR');
+        else if (pos === 'UBR') exec(s2, ['R', 'D2', "R'"], 'Pop corner out of UBR');
+        else if (pos === 'UBL') exec(s2, ['B', 'D', "B'"], 'Pop corner out of UBL');
+        else if (pos === 'UFL') exec(s2, ['L', 'D', "L'"], 'Pop corner out of UFL');
+        pos = findIt();
+        if (pos === 'DFL') exec(s2, ['D'], 'Move corner under UFR');
+        else if (pos === 'DBL') exec(s2, ['D2'], 'Move corner under UFR');
+        else if (pos === 'DBR') exec(s2, ["D'"], 'Move corner under UFR');
+        let g = 0;
+        while (!(cube.faces.U[8] === 'W' && cube.faces.F[2] === slot.cols[1]) && g++ < 6) {
+          exec(s2, ["R'", "D'", 'R', 'D'], `Insert ${slot.name} corner`);
+        }
+      }
+      if (i < 3) exec(s2, ['y'], 'Rotate to next corner slot');
+    }
+    exec(s2, ['y', 'z2'], 'Flip cube upside down: White on Bottom, Yellow on Top');
+
+    const s3 = addStage('Stage 3: Middle Layer Edges', 'Solve the 4 middle-layer edges (those without Yellow).', 'Match the front sticker to its center, then insert Right (U R U\' R\' U\' F\' U F) or Left (U\' L\' U L U F U\' F\').');
+    const isMidSolved = () => {
+      const f = cube.faces;
+      return f.F[3] === f.F[4] && f.F[5] === f.F[4] && f.R[3] === f.R[4] && f.R[5] === f.R[4] &&
+             f.B[3] === f.B[4] && f.B[5] === f.B[4] && f.L[3] === f.L[4] && f.L[5] === f.L[4];
+    };
+    let mg = 0;
+    while (!isMidSolved() && mg++ < 16) {
+      let found = false;
+      for (let u = 0; u < 4; u++) {
+        const uCol = cube.faces.U[7], fCol = cube.faces.F[1];
+        if (uCol !== 'Y' && fCol !== 'Y') {
+          found = true;
+          let fg = 0;
+          while (cube.faces.F[4] !== fCol && fg++ < 4) exec(s3, ['y', "U'"], 'Rotate bottom two layers to align edge with center');
+          if (cube.faces.U[7] === cube.faces.R[4]) exec(s3, ['U', 'R', "U'", "R'", "U'", "F'", 'U', 'F'], 'Insert middle edge Right');
+          else exec(s3, ["U'", "L'", 'U', 'L', 'U', 'F', "U'", "F'"], 'Insert middle edge Left');
+          break;
+        }
+        exec(s3, ['U'], 'Check next top edge');
+      }
+      if (!found) {
+        for (let r = 0; r < 4; r++) {
+          if (cube.faces.F[5] !== cube.faces.F[4] || cube.faces.R[3] !== cube.faces.R[4]) {
+            exec(s3, ['U', 'R', "U'", "R'", "U'", "F'", 'U', 'F'], 'Pop trapped middle edge to top');
+            break;
+          }
+          exec(s3, ['y'], 'Find unsolved middle edge');
+        }
+      }
+    }
+
+    const s4 = addStage('Stage 4: The Yellow Cross', 'Form a Yellow cross on Top (U) using F R U R\' U\' F\'.', 'Hold an L-shape at 9 & 12 o\'clock, or a Line horizontally, then apply F R U R\' U\' F\'.');
+    const yCnt = () => [cube.faces.U[1], cube.faces.U[3], cube.faces.U[5], cube.faces.U[7]].filter(x => x === 'Y').length;
+    let yg = 0;
+    while (yCnt() < 4 && yg++ < 6) {
+      const u = cube.faces.U, cnt = yCnt();
+      if (cnt === 2) {
+        if (u[3] === 'Y' && u[5] === 'Y') {}
+        else if (u[1] === 'Y' && u[7] === 'Y') exec(s4, ['U'], 'Hold Yellow line horizontally');
+        else {
+          let g4 = 0;
+          while (!(cube.faces.U[1] === 'Y' && cube.faces.U[3] === 'Y') && g4++ < 4) exec(s4, ['U'], 'Hold L-shape at 9 & 12 o\'clock');
+        }
+      }
+      exec(s4, ['F', 'R', 'U', "R'", "U'", "F'"], 'Apply F R U R\' U\' F\'');
+    }
+
+    const s5 = addStage('Stage 5: Align Yellow Edges', 'Match all 4 top-layer edges with their side centers using Sune.', 'Hold 2 matching edges at Back and Right, then apply R U R\' U R U2 R\'.');
+    const countAligned = () => {
+      const f = cube.faces;
+      return (f.F[1] === f.F[4] ? 1 : 0) + (f.R[1] === f.R[4] ? 1 : 0) + (f.B[1] === f.B[4] ? 1 : 0) + (f.L[1] === f.L[4] ? 1 : 0);
+    };
+    let eg = 0;
+    while (countAligned() < 4 && eg++ < 8) {
+      let bestU = 0, bestC = -1;
+      for (let u = 0; u < 4; u++) { const c = countAligned(); if (c > bestC) { bestC = c; bestU = u; } applyMove(cube, 'U'); }
+      if (bestU === 1) exec(s5, ['U'], 'Align top edges');
+      else if (bestU === 2) exec(s5, ['U2'], 'Align top edges');
+      else if (bestU === 3) exec(s5, ["U'"], 'Align top edges');
+      if (countAligned() === 4) break;
+      const f = cube.faces;
+      if ((f.F[1] === f.F[4] && f.B[1] === f.B[4]) || (f.R[1] === f.R[4] && f.L[1] === f.L[4])) {
+        exec(s5, ['R', 'U', "R'", 'U', 'R', 'U2', "R'"], 'Apply Sune for opposite edges');
+      } else {
+        let g5 = 0;
+        while (!(cube.faces.B[1] === cube.faces.B[4] && cube.faces.R[1] === cube.faces.R[4]) && g5++ < 4) exec(s5, ['y'], 'Hold matching edges at Back and Right');
+        exec(s5, ['R', 'U', "R'", 'U', 'R', 'U2', "R'", 'U'], 'Swap Front and Left edges with Sune');
+      }
+    }
+
+    const s6 = addStage('Stage 6: Position Yellow Corners', 'Move all 4 Yellow corners into their correct spots using Niklas.', 'Hold 1 correctly placed corner at Front-Right (UFR) and apply U R U\' L\' U R\' U\' L.');
+    const isC3InPlace = (pos) => {
+      const f = cube.faces, cols = getCorner3(cube, pos).slice().sort().join('');
+      let t;
+      if (pos === 'UFR') t = ['Y', f.F[4], f.R[4]].sort().join('');
+      if (pos === 'UBR') t = ['Y', f.R[4], f.B[4]].sort().join('');
+      if (pos === 'UBL') t = ['Y', f.B[4], f.L[4]].sort().join('');
+      if (pos === 'UFL') t = ['Y', f.L[4], f.F[4]].sort().join('');
+      return cols === t;
+    };
+    let cg = 0;
+    while (['UFR', 'UBR', 'UBL', 'UFL'].filter(isC3InPlace).length < 4 && cg++ < 8) {
+      const ok = ['UFR', 'UBR', 'UBL', 'UFL'].filter(isC3InPlace);
+      if (ok.length === 1) {
+        let yg2 = 0;
+        while (!isC3InPlace('UFR') && yg2++ < 4) exec(s6, ['y'], 'Hold correct corner at UFR');
+      }
+      exec(s6, ['U', 'R', "U'", "L'", 'U', "R'", "U'", 'L'], 'Cycle 3 corners (Niklas)');
+    }
+
+    const s7 = addStage('Stage 7: Orient Yellow Corners', 'Twist each Yellow corner with R\' D\' R D, then align Top (U) to finish!', 'Keep the cube steady and turn ONLY U between corners—the bottom will snap back solved!');
+    for (let i = 0; i < 4; i++) {
+      let g = 0;
+      while (cube.faces.U[8] !== 'Y' && g++ < 6) exec(s7, ["R'", "D'", 'R', 'D'], 'Twist UFR corner using R\' D\' R D');
+      if (i < 3) exec(s7, ['U'], 'Bring next Yellow corner to UFR');
+    }
+    let ga = 0;
+    while (cube.faces.F[1] !== cube.faces.F[4] && ga++ < 4) exec(s7, ['U'], 'Final top-layer alignment');
+    return { solved: isCubeSolved(cube), stages };
+  }
+
+  function solveBigCube(inputCube) {
+    const N = inputCube.N;
+    const cube = cloneCube(inputCube);
+    const stages = [];
+    const addStage = (title, description, tip) => { const st = { title, description, tip, moves: [] }; stages.push(st); return st; };
+    const exec = (st, list, note) => { for (const m of list) { applyMove(cube, m); st.moves.push({ move: m, note: note || '' }); } };
+
+    const s1 = addStage('Stage 1: Solve the Centers', `Group the ${N - 2}×${N - 2} center blocks on all 6 faces.`, 'Use inner slice 3-cycle commutators to place center pieces without disturbing already-solved faces.');
+    if (N === 5) {
+      const mid = 12;
+      if (cube.faces.D[mid] === 'W') exec(s1, ['x2'], 'Put White center on Top');
+      else if (cube.faces.F[mid] === 'W') exec(s1, ['x'], 'Put White center on Top');
+      else if (cube.faces.B[mid] === 'W') exec(s1, ["x'"], 'Put White center on Top');
+      else if (cube.faces.R[mid] === 'W') exec(s1, ["z'"], 'Put White center on Top');
+      else if (cube.faces.L[mid] === 'W') exec(s1, ['z'], 'Put White center on Top');
+      if (cube.faces.R[mid] === 'G') exec(s1, ['y'], 'Put Green center in Front');
+      else if (cube.faces.B[mid] === 'G') exec(s1, ['y2'], 'Put Green center in Front');
+      else if (cube.faces.L[mid] === 'G') exec(s1, ["y'"], 'Put Green center in Front');
+    }
+
+    function solveUCenter(targetColor, allowedSources, st) {
+      const isCenterSolved = () => {
+        for (let r = 1; r < N - 1; r++) for (let c = 1; c < N - 1; c++) if (cube.faces.U[r * N + c] !== targetColor) return false;
+        return true;
+      };
+      const getSliceUp = (col) => col === 1 ? "2L'" : col === N - 2 ? '2R' : `${col + 1}L'`;
+      const getSliceDown = (col) => invertMove(getSliceUp(col));
+      const allSlices = [];
+      for (let col = 1; col < N - 1; col++) allSlices.push(getSliceUp(col));
+      const countU = (cb) => {
+        let cnt = 0;
+        for (let r = 1; r < N - 1; r++) for (let col = 1; col < N - 1; col++) if (cb.faces.U[r * N + col] === targetColor) cnt++;
+        return cnt;
+      };
+
+      let guard = 0;
+      while (!isCenterSolved() && guard++ < 100) {
+        let needCorner = false, needEdge = false;
+        for (let r = 1; r < N - 1; r++) {
+          for (let c = 1; c < N - 1; c++) {
+            if (N === 5 && r === 2 && c === 2) continue;
+            if (cube.faces.U[r * N + c] !== targetColor) {
+              if (N === 5) { if (r % 2 === 1 && c % 2 === 1) needCorner = true; else needEdge = true; }
+              else { needCorner = true; needEdge = true; }
+            }
+          }
+        }
+        if (!needCorner && !needEdge) break;
+        const orbitOk = (r, c) => {
+          if (N !== 5) return true;
+          if (r === 2 && c === 2) return false;
+          return (r % 2 === 1 && c % 2 === 1) ? needCorner : needEdge;
+        };
+
+        let srcFace = null, sr = -1, sc = -1;
+        for (const f of allowedSources) {
+          for (let r = 1; r < N - 1 && !srcFace; r++) {
+            for (let c = 1; c < N - 1; c++) {
+              if (cube.faces[f][r * N + c] === targetColor && orbitOk(r, c)) { srcFace = f; sr = r; sc = c; break; }
+            }
+          }
+          if (srcFace) break;
+        }
+        if (!srcFace) break;
+        if (srcFace === 'D') {
+          exec(st, [getSliceUp(sc), 'F', getSliceDown(sc)], 'Bring center piece from Bottom to Front');
+          continue;
+        }
+        let ySetup = srcFace === 'R' ? 'y' : srcFace === 'B' ? 'y2' : srcFace === 'L' ? "y'" : null;
+        if (ySetup) exec(st, [ySetup], 'Turn cube to face center piece');
+
+        sr = -1; sc = -1;
+        for (let r = 1; r < N - 1 && sr === -1; r++) {
+          for (let c = 1; c < N - 1; c++) {
+            if (cube.faces.F[r * N + c] === targetColor && orbitOk(r, c)) { sr = r; sc = c; break; }
+          }
+        }
+        const sUp = getSliceUp(sc), sDn = getSliceDown(sc), curCount = countU(cube);
+        let bestSeq = null;
+        for (const uPre of ['', 'U', "U'", 'U2']) {
+          for (const s2 of allSlices) {
+            if (s2 === sUp) continue;
+            for (const uMid of ['U', "U'", 'U2']) {
+              const tc = cloneCube(cube), seq = [];
+              if (uPre) seq.push(uPre);
+              seq.push(sUp, uMid, s2, invertMove(uMid), sDn, uMid, invertMove(s2), invertMove(uMid));
+              applyMoves(tc, seq);
+              if (countU(tc) > curCount) { bestSeq = seq; break; }
+            }
+            if (bestSeq) break;
+          }
+          if (bestSeq) break;
+        }
+        if (bestSeq) exec(st, bestSeq, 'Insert center piece via 3-cycle commutator');
+        else exec(st, ['F'], 'Rotate Front face to align center piece');
+        if (ySetup) exec(st, [invertMove(ySetup)], 'Return cube orientation');
+      }
+    }
+
+    solveUCenter('W', ['F', 'R', 'B', 'L', 'D'], s1);
+    exec(s1, ['x2'], 'Put White center on Bottom');
+    solveUCenter('Y', ['F', 'R', 'B', 'L'], s1);
+    exec(s1, ["z'"], 'Put White on Left and Yellow on Right');
+    solveUCenter('R', ['F', 'D', 'B'], s1);
+    exec(s1, ['x'], 'Rotate Red center to Back');
+    solveUCenter('B', ['F', 'D'], s1);
+    exec(s1, ['x'], 'Rotate Blue to Back and Red to Bottom');
+    solveUCenter('O', ['F'], s1);
+    exec(s1, ['z'], 'Restore White on Top and Green in Front');
+
+    const s2 = addStage('Stage 2: Pair the Edges', `Match all edge wings into unified ${N - 2}-piece edge groups.`, 'Slice a matching wing from Front-Right (FR) into Front-Left (FL), swap FL up with L\' U L, and slice back.');
+    function getEdgeStickers(c, pos) {
+      const f = c.faces, res = [];
+      for (let i = 1; i < N - 1; i++) {
+        if (pos === 'FL') res.push([f.F[i * N + 0], f.L[i * N + (N - 1)]]);
+        else if (pos === 'FR') res.push([f.F[i * N + (N - 1)], f.R[i * N + 0]]);
+        else if (pos === 'BL') res.push([f.B[i * N + (N - 1)], f.L[i * N + 0]]);
+        else if (pos === 'BR') res.push([f.B[i * N + 0], f.R[i * N + (N - 1)]]);
+        else if (pos === 'UF') res.push([f.U[(N - 1) * N + i], f.F[i]]);
+        else if (pos === 'UB') res.push([f.U[i], f.B[(N - 1) - i]]);
+        else if (pos === 'UR') res.push([f.U[i * N + (N - 1)], f.R[(N - 1) - i]]);
+        else if (pos === 'UL') res.push([f.U[i * N + 0], f.L[i]]);
+        else if (pos === 'DF') res.push([f.D[i], f.F[(N - 1) * N + i]]);
+        else if (pos === 'DB') res.push([f.D[(N - 1) * N + i], f.B[(N - 1) * N + (N - 1 - i)]]);
+        else if (pos === 'DR') res.push([f.D[i * N + (N - 1)], f.R[(N - 1) * N + i]]);
+        else if (pos === 'DL') res.push([f.D[i * N + 0], f.L[(N - 1) * N + (N - 1 - i)]]);
+      }
+      return res;
+    }
+    const isEdgePaired = (c, pos) => {
+      const st = getEdgeStickers(c, pos), a = st[0][0], b = st[0][1];
+      for (let i = 1; i < st.length; i++) if (st[i][0] !== a || st[i][1] !== b) return false;
+      return true;
+    };
+    const allEdges = ['UF', 'UR', 'UB', 'UL', 'DF', 'DR', 'DB', 'DL', 'FL', 'FR', 'BR', 'BL'];
+    const countPairedEdges = (c) => allEdges.filter(p => isEdgePaired(c, p)).length;
+    const outerMoves = ['U', "U'", 'U2', 'D', "D'", 'D2', 'R', "R'", 'R2', 'L', "L'", 'L2', 'F', "F'", 'F2', 'B', "B'", 'B2'];
+    function bfsOuter(startC, goalFn, maxD = 4) {
+      if (goalFn(startC)) return [];
+      const q = [{ c: startC, path: [], last: '' }];
+      let h = 0;
+      while (h < q.length && q.length < 8000) {
+        const { c, path, last } = q[h++];
+        if (path.length >= maxD) continue;
+        for (const m of outerMoves) {
+          if (m[0] === last) continue;
+          const nc = cloneCube(c); applyMove(nc, m);
+          const np = path.concat(m);
+          if (goalFn(nc)) return np;
+          if (np.length < maxD) q.push({ c: nc, path: np, last: m[0] });
+        }
+      }
+      return null;
+    }
+
+    let ePairGuard = 0;
+    while (countPairedEdges(cube) < 12 && ePairGuard++ < 160) {
+      const pairedSet = new Set(allEdges.filter(p => isEdgePaired(cube, p)));
+      const unpairedList = allEdges.filter(p => !pairedSet.has(p));
+      if (unpairedList.length === 0) break;
+
+      if (unpairedList.length === 1) {
+        const setup1 = bfsOuter(cube, c => !isEdgePaired(c, 'UF') && countPairedEdges(c) === 11, 3);
+        if (setup1 && setup1.length > 0) exec(s2, setup1, 'Bring parity edge to UF');
+        exec(s2, ["2R'", 'U2', '2L', 'F2', "2L'", 'F2', '2R2', 'U2', '2R', 'U2', "2R'", 'U2', 'F2', '2R2', 'F2'], 'Fix 5×5 single-edge parity');
+        break;
+      }
+
+      if (unpairedList.length === 2) {
+        const setup = bfsOuter(cube, c => !isEdgePaired(c, 'FL') && !isEdgePaired(c, 'FR') && countPairedEdges(c) === 10, 4);
+        if (setup && setup.length > 0) exec(s2, setup, 'Bring last 2 unpaired edges to FL and FR');
+        const refFL = getEdgeStickers(cube, 'FL')[1];
+        const w1FR = getEdgeStickers(cube, 'FR')[0];
+        if (w1FR[0] !== refFL[0] && w1FR[1] === refFL[0]) exec(s2, ['R', 'U', "R'", 'F', "R'", "F'", 'R'], 'Flip FR edge to align colors');
+        if (getEdgeStickers(cube, 'FL')[0][0] !== refFL[0] || getEdgeStickers(cube, 'FL')[0][1] !== refFL[1]) {
+          exec(s2, ["2U'", 'R', 'U', "R'", 'F', "R'", "F'", 'R', '2U'], 'Pair row 1 of last 2 edges');
+        }
+        if (N === 5) {
+          const w3FR = getEdgeStickers(cube, 'FR')[2];
+          if (w3FR[0] !== refFL[0] && w3FR[1] === refFL[0]) exec(s2, ['R', 'U', "R'", 'F', "R'", "F'", 'R'], 'Flip FR edge to align colors');
+          if (getEdgeStickers(cube, 'FL')[2][0] !== refFL[0] || getEdgeStickers(cube, 'FL')[2][1] !== refFL[1]) {
+            exec(s2, ['2D', 'R', 'U', "R'", 'F', "R'", "F'", 'R', "2D'"], 'Pair row 3 of last 2 edges');
+          }
+          if (!isEdgePaired(cube, 'FL')) {
+            exec(s2, ['F'], 'Move parity edge FL to UF');
+            exec(s2, ["2R'", 'U2', '2L', 'F2', "2L'", 'F2', '2R2', 'U2', '2R', 'U2', "2R'", 'U2', 'F2', '2R2', 'F2'], 'Fix 5×5 single-edge parity');
+          }
+          if (!isEdgePaired(cube, 'FR')) {
+            exec(s2, ["F'"], 'Move parity edge FR to UF');
+            exec(s2, ["2R'", 'U2', '2L', 'F2', "2L'", 'F2', '2R2', 'U2', '2R', 'U2', "2R'", 'U2', 'F2', '2R2', 'F2'], 'Fix 5×5 single-edge parity');
+          }
+        }
+        if (countPairedEdges(cube) === 12) break;
+      }
+
+      const targetPaired = pairedSet.size;
+      const isHalfPaired = (c, pos) => {
+        if (N !== 5 || isEdgePaired(c, pos)) return false;
+        const ws = getEdgeStickers(c, pos), r = ws[1];
+        return (ws[0][0] === r[0] && ws[0][1] === r[1]) || (ws[2][0] === r[0] && ws[2][1] === r[1]);
+      };
+      const wantHalf = N === 5 && allEdges.some(p => isHalfPaired(cube, p));
+      if (isEdgePaired(cube, 'FL') || (wantHalf && !isHalfPaired(cube, 'FL'))) {
+        const setupFL = bfsOuter(cube, c => !isEdgePaired(c, 'FL') && (!wantHalf || isHalfPaired(c, 'FL')) && countPairedEdges(c) >= targetPaired, 3);
+        if (setupFL && setupFL.length > 0) exec(s2, setupFL, 'Position target edge at FL');
+      }
+
+      const flWings = getEdgeStickers(cube, 'FL'), ref = flWings[1], refKey = ref.slice().sort().join('');
+      const needRow0 = (flWings[0][0] !== ref[0] || flWings[0][1] !== ref[1]);
+      const needRow2 = (N === 5) && (flWings[2][0] !== ref[0] || flWings[2][1] !== ref[1]);
+      let pairedThisRound = false;
+
+      if (needRow0 || needRow2) {
+        const safeFRMoves = ['U', "U'", 'U2', 'D', "D'", 'D2', 'R', "R'", 'R2', 'B', "B'", 'B2'];
+        const checkFR = (nc) => {
+          if (countPairedEdges(nc) < targetPaired) return false;
+          const frWs = getEdgeStickers(nc, 'FR'), lastIdx = N - 3;
+          if (needRow0 && ((frWs[0][0] === ref[1] && frWs[0][1] === ref[0]) || (frWs[lastIdx][0] === ref[0] && frWs[lastIdx][1] === ref[1]))) return true;
+          if (N === 5 && needRow2 && ((frWs[2][0] === ref[1] && frWs[2][1] === ref[0]) || (frWs[0][0] === ref[0] && frWs[0][1] === ref[1]))) return true;
+          return false;
+        };
+        let setupFR = checkFR(cube) ? [] : null;
+        if (!setupFR) {
+          const q = [{ c: cube, path: [], last: '' }];
+          let h = 0;
+          while (h < q.length && !setupFR && q.length < 25000) {
+            const { c, path, last } = q[h++];
+            if (path.length >= 4) continue;
+            for (const m of safeFRMoves) {
+              if (m[0] === last) continue;
+              const nc = cloneCube(c); applyMove(nc, m);
+              const np = path.concat(m);
+              if (checkFR(nc)) { setupFR = np; break; }
+              if (np.length < 4) q.push({ c: nc, path: np, last: m[0] });
+            }
+          }
+        }
+        if (setupFR !== null) {
+          if (setupFR.length > 0) exec(s2, setupFR, 'Bring matching wing to FR');
+          let frWs = getEdgeStickers(cube, 'FR'), lastIdx = N - 3;
+          if (needRow0 && !(frWs[0][0] === ref[1] && frWs[0][1] === ref[0]) && (frWs[lastIdx][0] === ref[0] && frWs[lastIdx][1] === ref[1])) {
+            exec(s2, ['R', 'U', "R'", 'F', "R'", "F'", 'R'], 'Flip FR edge to align wing');
+            frWs = getEdgeStickers(cube, 'FR');
+          }
+          if (N === 5 && needRow2 && !(frWs[2][0] === ref[1] && frWs[2][1] === ref[0]) && (frWs[0][0] === ref[0] && frWs[0][1] === ref[1]) && !(needRow0 && frWs[0][0] === ref[1] && frWs[0][1] === ref[0])) {
+            exec(s2, ['R', 'U', "R'", 'F', "R'", "F'", 'R'], 'Flip FR edge to align wing');
+            frWs = getEdgeStickers(cube, 'FR');
+          }
+          const getUSwap = () => {
+            for (const uT of ['', 'U', "U'", 'U2']) {
+              const tc = cloneCube(cube); if (uT) applyMove(tc, uT);
+              if (!isEdgePaired(tc, 'UF')) return uT;
+            }
+            if (!isEdgePaired(cube, 'DB')) exec(s2, ['B2'], 'Bring unpaired edge from DB to UB');
+            else if (!isEdgePaired(cube, 'DF')) exec(s2, ['D2', 'B2'], 'Bring unpaired edge from DF to UB');
+            else if (!isEdgePaired(cube, 'DL')) exec(s2, ["D'", 'B2'], 'Bring unpaired edge from DL to UB');
+            else if (!isEdgePaired(cube, 'DR')) exec(s2, ['D', 'B2'], 'Bring unpaired edge from DR to UB');
+            else if (!isEdgePaired(cube, 'BL')) exec(s2, ['B'], 'Bring unpaired edge from BL to UB');
+            else if (!isEdgePaired(cube, 'BR')) exec(s2, ["B'"], 'Bring unpaired edge from BR to UB');
+            for (const uT of ['', 'U', "U'", 'U2']) {
+              const tc = cloneCube(cube); if (uT) applyMove(tc, uT);
+              if (!isEdgePaired(tc, 'UF')) return uT;
+            }
+            return '';
+          };
+          if (needRow0 && frWs[0][0] === ref[1] && frWs[0][1] === ref[0]) {
+            const uSwap = getUSwap();
+            exec(s2, ['2U'], 'Slice matching wing into FL');
+            if (uSwap) exec(s2, [uSwap], 'Position unpaired edge at UF');
+            exec(s2, ["L'", 'U', 'L'], 'Swap paired FL edge up to UB');
+            exec(s2, ["2U'"], 'Restore centers');
+            pairedThisRound = true;
+          } else if (N === 5 && needRow2 && frWs[2][0] === ref[1] && frWs[2][1] === ref[0]) {
+            const uSwap2 = getUSwap();
+            exec(s2, ["2D'"], 'Slice matching wing into FL');
+            if (uSwap2) exec(s2, [uSwap2], 'Position unpaired edge at UF');
+            exec(s2, ["L'", 'U', 'L'], 'Swap paired FL edge up to UB');
+            exec(s2, ['2D'], 'Restore centers');
+            pairedThisRound = true;
+          }
+        }
+      }
+      if (!pairedThisRound) {
+        let uSwapF = null;
+        for (const uT of ['', 'U', "U'", 'U2']) {
+          const tc = cloneCube(cube); if (uT) applyMove(tc, uT);
+          if (!isEdgePaired(tc, 'UF')) { uSwapF = uT; break; }
+        }
+        if (uSwapF !== null && (flWings[0].slice().sort().join('') === refKey || (N === 5 && flWings[2].slice().sort().join('') === refKey))) {
+          exec(s2, ['2U'], 'Separate self-flipped wing on FL');
+          if (uSwapF) exec(s2, [uSwapF], 'Position unpaired edge at UF');
+          exec(s2, ["L'", 'U', 'L'], 'Swap FL with UF');
+          exec(s2, ["2U'"], 'Restore centers');
+        } else {
+          exec(s2, ['y'], 'Rotate cube to pair next edge');
+        }
+      }
+    }
+
+    // Stages 3..8: Solve like a 3x3 + 4x4 Parity!
+    const idx3 = (r3, c3) => (r3 === 0 ? 0 : r3 === 2 ? N - 1 : 1) * N + (c3 === 0 ? 0 : c3 === 2 ? N - 1 : 1);
+    const s = (f, r3, c3) => cube.faces[f][idx3(r3, c3)];
+
+    const sCross = addStage('Stage 3: 3×3 White Cross', 'Now that centers and edges are paired, solve it like a 3×3! Start with the White Cross.', 'Use only outer-layer turns (U, D, L, R, F, B).');
+    if (s('D', 1, 1) === 'W') exec(sCross, ['x2'], 'Put White center on Top');
+    else if (s('F', 1, 1) === 'W') exec(sCross, ['x'], 'Put White center on Top');
+    else if (s('B', 1, 1) === 'W') exec(sCross, ["x'"], 'Put White center on Top');
+    else if (s('R', 1, 1) === 'W') exec(sCross, ["z'"], 'Put White center on Top');
+    else if (s('L', 1, 1) === 'W') exec(sCross, ['z'], 'Put White center on Top');
+    if (s('R', 1, 1) === 'G') exec(sCross, ['y'], 'Put Green center in Front');
+    else if (s('B', 1, 1) === 'G') exec(sCross, ['y2'], 'Put Green center in Front');
+    else if (s('L', 1, 1) === 'G') exec(sCross, ["y'"], 'Put Green center in Front');
+
+    const crossCols = ['G', 'R', 'B', 'O'];
+    const findBigEdge = (col) => {
+      const map = [
+        ['UF', s('U',2,1), s('F',0,1)], ['UR', s('U',1,2), s('R',0,1)], ['UB', s('U',0,1), s('B',0,1)], ['UL', s('U',1,0), s('L',0,1)],
+        ['FR', s('F',1,2), s('R',1,0)], ['FL', s('F',1,0), s('L',1,2)], ['BR', s('B',1,0), s('R',1,2)], ['BL', s('B',1,2), s('L',1,0)],
+        ['DF', s('D',0,1), s('F',2,1)], ['DR', s('D',1,2), s('R',2,1)], ['DB', s('D',2,1), s('B',2,1)], ['DL', s('D',1,0), s('L',2,1)]
+      ];
+      for (const [pos, a, b] of map) if ((a === 'W' && b === col) || (a === col && b === 'W')) return pos;
+      return null;
+    };
+    for (let i = 0; i < 4; i++) {
+      const col = crossCols[i];
+      if (!(s('U',2,1) === 'W' && s('F',0,1) === col)) {
+        let pos = findBigEdge(col);
+        if (pos === 'UF') exec(sCross, ['F2'], 'Move edge to bottom');
+        else if (pos === 'UR') exec(sCross, ['R2'], 'Move edge to bottom');
+        else if (pos === 'UB') exec(sCross, ['B2'], 'Move edge to bottom');
+        else if (pos === 'UL') exec(sCross, ['L2'], 'Move edge to bottom');
+        else if (pos === 'FR') exec(sCross, ["R'", "D'", 'R'], 'Pop edge to bottom');
+        else if (pos === 'FL') exec(sCross, ['L', 'D', "L'"], 'Pop edge to bottom');
+        else if (pos === 'BR') exec(sCross, ['R', 'D', "R'"], 'Pop edge to bottom');
+        else if (pos === 'BL') exec(sCross, ["L'", "D'", 'L'], 'Pop edge to bottom');
+        pos = findBigEdge(col);
+        if (pos === 'DR') exec(sCross, ["D'"], 'Align under Front');
+        else if (pos === 'DB') exec(sCross, ['D2'], 'Align under Front');
+        else if (pos === 'DL') exec(sCross, ['D'], 'Align under Front');
+        if (s('D',0,1) === 'W') exec(sCross, ['F2'], 'Flip edge up');
+        else exec(sCross, ["F'", "U'", 'R', 'U'], 'Insert flipped edge');
+      }
+      exec(sCross, ['y'], 'Rotate to next White Cross slot');
+    }
+
+    const sCorners = addStage('Stage 4: 3×3 White Corners', 'Insert the 4 White corners using R\' D\' R D, then flip the cube upside down.', 'Same as the 3×3 beginner method!');
+    const allCorners = ['UFR', 'UBR', 'UBL', 'UFL', 'DFR', 'DBR', 'DBL', 'DFL'];
+    const getC = (pos) => {
+      switch (pos) {
+        case 'UFR': return [s('U',2,2), s('F',0,2), s('R',0,0)];
+        case 'UBR': return [s('U',0,2), s('R',0,2), s('B',0,0)];
+        case 'UBL': return [s('U',0,0), s('B',0,2), s('L',0,0)];
+        case 'UFL': return [s('U',2,0), s('L',0,2), s('F',0,0)];
+        case 'DFR': return [s('D',0,2), s('R',2,0), s('F',2,2)];
+        case 'DBR': return [s('D',2,2), s('B',2,0), s('R',2,2)];
+        case 'DBL': return [s('D',2,0), s('L',2,0), s('B',2,2)];
+        case 'DFL': return [s('D',0,0), s('F',2,0), s('L',2,2)];
+      }
+    };
+    const slots = [['W','G','R'], ['W','R','B'], ['W','B','O'], ['W','O','G']];
+    for (let i = 0; i < 4; i++) {
+      const cols = slots[i], sorted = cols.slice().sort().join('');
+      const findIt = () => allCorners.find(p => getC(p).slice().sort().join('') === sorted);
+      let pos = findIt();
+      if (!(pos === 'UFR' && s('U',2,2) === 'W' && s('F',0,2) === cols[1])) {
+        if (pos === 'UFR') exec(sCorners, ["R'", "D'", 'R', 'D'], 'Pop corner out');
+        else if (pos === 'UBR') exec(sCorners, ['R', 'D2', "R'"], 'Pop corner out');
+        else if (pos === 'UBL') exec(sCorners, ['B', 'D', "B'"], 'Pop corner out');
+        else if (pos === 'UFL') exec(sCorners, ['L', 'D', "L'"], 'Pop corner out');
+        pos = findIt();
+        if (pos === 'DFL') exec(sCorners, ['D'], 'Align under UFR');
+        else if (pos === 'DBL') exec(sCorners, ['D2'], 'Align under UFR');
+        else if (pos === 'DBR') exec(sCorners, ["D'"], 'Align under UFR');
+        let g = 0;
+        while (!(s('U',2,2) === 'W' && s('F',0,2) === cols[1]) && g++ < 6) exec(sCorners, ["R'", "D'", 'R', 'D'], 'Insert White corner');
+      }
+      if (i < 3) exec(sCorners, ['y'], 'Rotate to next corner');
+    }
+    exec(sCorners, ['y', 'z2'], 'Flip cube: White on Bottom, Yellow on Top');
+
+    const sMid = addStage('Stage 5: 3×3 Middle Layer', 'Insert the 4 middle-layer edges using outer turns.', 'Align the edge with its center and insert Left or Right.');
+    const isMidSolved = () => (
+      s('F',1,0) === s('F',1,1) && s('F',1,2) === s('F',1,1) && s('R',1,0) === s('R',1,1) && s('R',1,2) === s('R',1,1) &&
+      s('B',1,0) === s('B',1,1) && s('B',1,2) === s('B',1,1) && s('L',1,0) === s('L',1,1) && s('L',1,2) === s('L',1,1)
+    );
+    let mg = 0;
+    while (!isMidSolved() && mg++ < 16) {
+      let found = false;
+      for (let u = 0; u < 4; u++) {
+        const uCol = s('U',2,1), fCol = s('F',0,1);
+        if (uCol !== 'Y' && fCol !== 'Y') {
+          found = true;
+          let fgm = 0;
+          while (s('F',1,1) !== fCol && fgm++ < 4) exec(sMid, ['y', "U'"], 'Rotate bottom layers to align edge with center');
+          if (s('U',2,1) === s('R',1,1)) exec(sMid, ['U', 'R', "U'", "R'", "U'", "F'", 'U', 'F'], 'Insert edge Right');
+          else exec(sMid, ["U'", "L'", 'U', 'L', 'U', 'F', "U'", "F'"], 'Insert edge Left');
+          break;
+        }
+        exec(sMid, ['U'], 'Check next top edge');
+      }
+      if (!found) {
+        for (let r = 0; r < 4; r++) {
+          if (s('F',1,2) !== s('F',1,1) || s('R',1,0) !== s('R',1,1)) {
+            exec(sMid, ['U', 'R', "U'", "R'", "U'", "F'", 'U', 'F'], 'Pop out trapped middle edge');
+            break;
+          }
+          exec(sMid, ['y'], 'Find unsolved middle edge');
+        }
+      }
+    }
+
+    const sYCross = addStage('Stage 6: 3×3 Yellow Cross (+ OLL Parity)', 'Form the Yellow cross on Top. On 4×4, if 1 or 3 Yellow edges appear, fix OLL Parity first!', 'F R U R\' U\' F\' builds the cross.');
+    const yCount = () => [s('U',0,1), s('U',1,0), s('U',1,2), s('U',2,1)].filter(x => x === 'Y').length;
+    if (yCount() % 2 === 1) {
+      let g6a = 0; while (s('U',2,1) === 'Y' && yCount() === 3 && g6a++ < 4) exec(sYCross, ['U'], 'Put unflipped edge at UF');
+      if (yCount() === 1) { let g6b = 0; while (s('U',2,1) !== 'Y' && g6b++ < 4) exec(sYCross, ['U'], 'Put flipped edge at UF'); }
+      exec(sYCross, ["2R'", 'U2', '2L', 'F2', "2L'", 'F2', '2R2', 'U2', '2R', 'U2', "2R'", 'U2', 'F2', '2R2', 'F2'], 'Fix 4×4 OLL Parity (odd edge flip)');
+    }
+    let yg = 0;
+    while (yCount() < 4 && yg++ < 6) {
+      if (yCount() === 2) {
+        if (s('U',1,0) === 'Y' && s('U',1,2) === 'Y') {}
+        else if (s('U',0,1) === 'Y' && s('U',2,1) === 'Y') exec(sYCross, ['U'], 'Hold line horizontally');
+        else { let g6c = 0; while (!(s('U',0,1) === 'Y' && s('U',1,0) === 'Y') && g6c++ < 4) exec(sYCross, ['U'], 'Hold L-shape at 9 & 12 o\'clock'); }
+      }
+      exec(sYCross, ['F', 'R', 'U', "R'", "U'", "F'"], 'Advance Yellow Cross');
+    }
+
+    const sYEdges = addStage('Stage 7: Align Yellow Edges (+ PLL Parity)', 'Match all 4 top edges with their side centers. On 4×4, fix PLL Parity if 2 edges are swapped.', 'Use Sune (R U R\' U R U2 R\') or 2R2 U2 2R2 Uw2 2R2 2U2 for PLL Parity.');
+    const countEdges = () => (s('F',0,1)===s('F',1,1)?1:0)+(s('R',0,1)===s('R',1,1)?1:0)+(s('B',0,1)===s('B',1,1)?1:0)+(s('L',0,1)===s('L',1,1)?1:0);
+    let eg = 0;
+    while (countEdges() < 4 && eg++ < 10) {
+      let bestU = 0, bestC = -1;
+      for (let u = 0; u < 4; u++) { const c = countEdges(); if (c > bestC) { bestC = c; bestU = u; } applyMove(cube, 'U'); }
+      if (bestU === 1) exec(sYEdges, ['U'], 'Align edges');
+      else if (bestU === 2) exec(sYEdges, ['U2'], 'Align edges');
+      else if (bestU === 3) exec(sYEdges, ["U'"], 'Align edges');
+      if (countEdges() === 4) break;
+      const fm = s('F',0,1) === s('F',1,1), rm = s('R',0,1) === s('R',1,1), bm = s('B',0,1) === s('B',1,1), lm = s('L',0,1) === s('L',1,1);
+      if (countEdges() === 2 && N === 4 && ((fm && bm) || (rm && lm))) {
+        if (rm && lm) exec(sYEdges, ['y'], 'Hold opposite edges at Front and Back');
+        exec(sYEdges, ['2R2', 'U2', '2R2', 'Uw2', '2R2', '2U2'], 'Fix 4×4 PLL Parity (swap opposite edges)');
+        if (countEdges() === 4) break;
+      }
+      if ((fm && bm) || (rm && lm)) exec(sYEdges, ['R', 'U', "R'", 'U', 'R', 'U2', "R'"], 'Apply Sune for opposite edges');
+      else {
+        let g7a = 0; while (!(s('B',0,1) === s('B',1,1) && s('R',0,1) === s('R',1,1)) && g7a++ < 4) exec(sYEdges, ['y'], 'Hold matching edges at Back and Right');
+        exec(sYEdges, ['R', 'U', "R'", 'U', 'R', 'U2', "R'", 'U'], 'Apply Sune');
+      }
+    }
+
+    const sYCorners = addStage('Stage 8: Yellow Corners (Finish!)', 'Position Yellow corners with Niklas and twist them with R\' D\' R D.', 'If 2 corners are swapped on 4×4, apply PLL Parity and re-align edges.');
+    const isCInPlace = (pos) => {
+      const cols = getC(pos).slice().sort().join('');
+      let t;
+      if (pos === 'UFR') t = ['Y', s('F',1,1), s('R',1,1)].sort().join('');
+      if (pos === 'UBR') t = ['Y', s('R',1,1), s('B',1,1)].sort().join('');
+      if (pos === 'UBL') t = ['Y', s('B',1,1), s('L',1,1)].sort().join('');
+      if (pos === 'UFL') t = ['Y', s('L',1,1), s('F',1,1)].sort().join('');
+      return cols === t;
+    };
+    let cg = 0;
+    while (['UFR', 'UBR', 'UBL', 'UFL'].filter(isCInPlace).length < 4 && cg++ < 8) {
+      const ok = ['UFR', 'UBR', 'UBL', 'UFL'].filter(isCInPlace);
+      if (ok.length === 2 && N === 4) {
+        exec(sYCorners, ['2R2', 'U2', '2R2', 'Uw2', '2R2', '2U2'], 'Fix 4×4 PLL Parity (2-corner swap)');
+        let ceG = 0;
+        while (countEdges() < 4 && ceG++ < 8) {
+          let bU = 0, bC = -1;
+          for (let u = 0; u < 4; u++) { if (countEdges() > bC) { bC = countEdges(); bU = u; } applyMove(cube, 'U'); }
+          if (bU === 1) exec(sYCorners, ['U'], 'Align edges');
+          else if (bU === 2) exec(sYCorners, ['U2'], 'Align edges');
+          else if (bU === 3) exec(sYCorners, ["U'"], 'Align edges');
+          if (countEdges() === 4) break;
+          const fm = s('F',0,1) === s('F',1,1), bm = s('B',0,1) === s('B',1,1), rm = s('R',0,1) === s('R',1,1), lm = s('L',0,1) === s('L',1,1);
+          if ((fm && bm) || (rm && lm)) exec(sYCorners, ['R', 'U', "R'", 'U', 'R', 'U2', "R'"], 'Sune');
+          else {
+            let g8a = 0; while (!(s('B',0,1) === s('B',1,1) && s('R',0,1) === s('R',1,1)) && g8a++ < 4) exec(sYCorners, ['y'], 'Align');
+            exec(sYCorners, ['R', 'U', "R'", 'U', 'R', 'U2', "R'", 'U'], 'Sune');
+          }
+        }
+        continue;
+      }
+      if (ok.length === 1) { let yg3 = 0; while (!isCInPlace('UFR') && yg3++ < 4) exec(sYCorners, ['y'], 'Hold correct corner at UFR'); }
+      exec(sYCorners, ['U', 'R', "U'", "L'", 'U', "R'", "U'", 'L'], 'Cycle corners (Niklas)');
+    }
+    for (let i = 0; i < 4; i++) {
+      let g = 0; while (s('U',2,2) !== 'Y' && g++ < 6) exec(sYCorners, ["R'", "D'", 'R', 'D'], 'Twist UFR corner');
+      if (i < 3) exec(sYCorners, ['U'], 'Next Yellow corner');
+    }
+    let ga = 0;
+    while (s('F',0,1) !== s('F',1,1) && ga++ < 4) exec(sYCorners, ['U'], 'Final top-layer alignment');
+    return { solved: isCubeSolved(cube), stages };
+  }
+
+  // ============================================================================
+  // APP STATE
+  // ============================================================================
+  let puzzleType = 'cube'; // 'cube' | 'pyraminx'
+  let N = 3;
+  let baseCube = createSolvedCube(3); // State at start of solution (or current manual state)
+  let displayCube = createSolvedCube(3); // State shown in 3D / 2D net
+  let selectedPaintColor = 'W';
+  let solutionStages = [];
+  let flatSteps = []; // { stageIdx, move, note }
+  let currentStep = 0; // 0 = before step 1, flatSteps.length = solved
+  let isPlaying = false;
+  let playTimer = null;
+  let animSpeed = 1.25;
+  let isAnimatingMove = false;
+
+  // ============================================================================
+  // THREE.JS 3D CUBE RENDERER + SMOOTH ANIMATION
+  // ============================================================================
+  const viewport = document.getElementById('cube-viewport');
+  const scene = new THREE.Scene();
+  const camera = new THREE.PerspectiveCamera(40, viewport.clientWidth / viewport.clientHeight, 0.1, 100);
+  camera.position.set(5.6, 4.8, 6.4);
+  camera.lookAt(0, 0, 0);
+
+  const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+  renderer.setSize(viewport.clientWidth, viewport.clientHeight);
+  renderer.domElement.style.touchAction = 'none';
+  viewport.insertBefore(renderer.domElement, viewport.firstChild);
+
+  const ambientLight = new THREE.AmbientLight(0xffffff, 0.78);
+  scene.add(ambientLight);
+  const dirLight1 = new THREE.DirectionalLight(0xffffff, 0.55);
+  dirLight1.position.set(8, 12, 10);
+  scene.add(dirLight1);
+  const dirLight2 = new THREE.DirectionalLight(0x94a3b8, 0.25);
+  dirLight2.position.set(-8, -6, -8);
+  scene.add(dirLight2);
+
+  const cubeGroup = new THREE.Group();
+  scene.add(cubeGroup);
+  let cubieMeshes = []; // { mesh, cx, cy, cz }
+  let stickerMeshes = []; // { mesh, face, r, c }
+
+  // Orbit controls (manual, mobile-touch + pinch-to-zoom + desktop mouse/wheel)
+  let isDragging = false, prevMouse = { x: 0, y: 0 };
+  const activePointers = new Map();
+  let prevPinchDist = null;
+  let spherical = { theta: 0.78, phi: 1.0, radius: 9.2 };
+
+  function updateCameraPos() {
+    const { theta, phi, radius } = spherical;
+    camera.position.x = radius * Math.sin(phi) * Math.sin(theta);
+    camera.position.y = radius * Math.cos(phi);
+    camera.position.z = radius * Math.sin(phi) * Math.cos(theta);
+    camera.lookAt(0, 0, 0);
+  }
+  updateCameraPos();
+
+  function getPinchDist() {
+    const pts = Array.from(activePointers.values());
+    if (pts.length < 2) return null;
+    const dx = pts[0].x - pts[1].x, dy = pts[0].y - pts[1].y;
+    return Math.hypot(dx, dy);
+  }
+
+  viewport.addEventListener('pointerdown', (e) => {
+    if (e.pointerType === 'mouse' && e.button !== 0) return;
+    activePointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    try { viewport.setPointerCapture(e.pointerId); } catch (_) {}
+    if (activePointers.size === 1) {
+      isDragging = true;
+      prevMouse = { x: e.clientX, y: e.clientY };
+      prevPinchDist = null;
+    } else if (activePointers.size === 2) {
+      isDragging = false;
+      prevPinchDist = getPinchDist();
+    }
+  });
+
+  function endPointer(e) {
+    activePointers.delete(e.pointerId);
+    prevPinchDist = null;
+    if (activePointers.size === 1) {
+      const remaining = Array.from(activePointers.values())[0];
+      isDragging = true;
+      prevMouse = { x: remaining.x, y: remaining.y };
+    } else if (activePointers.size === 0) {
+      isDragging = false;
+    }
+  }
+  window.addEventListener('pointerup', endPointer);
+  window.addEventListener('pointercancel', endPointer);
+
+  window.addEventListener('pointermove', (e) => {
+    if (!activePointers.has(e.pointerId)) return;
+    activePointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    if (activePointers.size === 2) {
+      const dist = getPinchDist();
+      if (dist !== null && prevPinchDist !== null) {
+        const delta = prevPinchDist - dist;
+        spherical.radius = Math.max(5.2, Math.min(15, spherical.radius + delta * 0.025));
+        updateCameraPos();
+      }
+      prevPinchDist = dist;
+      return;
+    }
+    if (!isDragging) return;
+    const dx = e.clientX - prevMouse.x, dy = e.clientY - prevMouse.y;
+    prevMouse = { x: e.clientX, y: e.clientY };
+    spherical.theta -= dx * 0.0085;
+    spherical.phi = Math.max(0.2, Math.min(Math.PI - 0.2, spherical.phi - dy * 0.0085));
+    updateCameraPos();
+  });
+
+  viewport.addEventListener('wheel', (e) => {
+    e.preventDefault();
+    spherical.radius = Math.max(5.2, Math.min(15, spherical.radius + e.deltaY * 0.006));
+    updateCameraPos();
+  }, { passive: false });
+
+  document.getElementById('cam-iso').addEventListener('click', () => { spherical = { theta: 0.78, phi: 1.0, radius: 9.2 }; updateCameraPos(); });
+  document.getElementById('cam-top').addEventListener('click', () => { spherical = { theta: 0.01, phi: 0.22, radius: 9.2 }; updateCameraPos(); });
+  document.getElementById('cam-bottom').addEventListener('click', () => { spherical = { theta: 0.01, phi: Math.PI - 0.22, radius: 9.2 }; updateCameraPos(); });
+
+
+  let pyrStickerItems = []; // { mesh, face, i, center }
+  function build3DPyraminx(pyr) {
+    while (cubeGroup.children.length > 0) cubeGroup.remove(cubeGroup.children[0]);
+    cubieMeshes = [];
+    stickerMeshes = [];
+    pyrStickerItems = [];
+
+    // Inner dark tetrahedron core (slightly shrunk so bright sticker gaps pop cleanly)
+    const coreScale = 0.965;
+    const corePos = [];
+    for (const f of PYR_FACES) {
+      const [va, vb, vc] = PYR_FACE_VERTS[f].map(k => PYR_VERTS[k]);
+      corePos.push(
+        va[0]*coreScale, va[1]*coreScale, va[2]*coreScale,
+        vb[0]*coreScale, vb[1]*coreScale, vb[2]*coreScale,
+        vc[0]*coreScale, vc[1]*coreScale, vc[2]*coreScale
+      );
+    }
+    const coreGeo = new THREE.BufferGeometry();
+    coreGeo.setAttribute('position', new THREE.Float32BufferAttribute(corePos, 3));
+    coreGeo.computeVertexNormals();
+    const coreMat = new THREE.MeshStandardMaterial({ color: 0x0f172a, roughness: 0.45, metalness: 0.12 });
+    const coreMesh = new THREE.Mesh(coreGeo, coreMat);
+    cubeGroup.add(coreMesh);
+
+    // 36 triangular colored stickers with slight inset & outward offset
+    const inset = 0.84;
+    const pushOut = 0.035;
+    for (const f of PYR_FACES) {
+      const [fa, fb, fc] = PYR_FACE_VERTS[f].map(k => PYR_VERTS[k]);
+      const fn = pvNorm(pvCross(pvSub(fb, fa), pvSub(fc, fa)));
+      for (let i = 0; i < 9; i++) {
+        const r = Math.floor(Math.sqrt(i));
+        const c = i - r * r;
+        const [p0, p1, p2] = getPyrTriVerts(f, r, c);
+        const ctr = [(p0[0]+p1[0]+p2[0])/3, (p0[1]+p1[1]+p2[1])/3, (p0[2]+p1[2]+p2[2])/3];
+        const vtx = [p0, p1, p2].map(p => [
+          ctr[0] + (p[0] - ctr[0]) * inset + fn[0] * pushOut,
+          ctr[1] + (p[1] - ctr[1]) * inset + fn[1] * pushOut,
+          ctr[2] + (p[2] - ctr[2]) * inset + fn[2] * pushOut,
+        ]);
+        const geo = new THREE.BufferGeometry();
+        geo.setAttribute('position', new THREE.Float32BufferAttribute([
+          ...vtx[0], ...vtx[1], ...vtx[2]
+        ], 3));
+        geo.computeVertexNormals();
+        const colCode = pyr.faces[f][i];
+        const mat = new THREE.MeshStandardMaterial({ color: COLOR_INFO[colCode].three, roughness: 0.25, metalness: 0.05 });
+        const mesh = new THREE.Mesh(geo, mat);
+        cubeGroup.add(mesh);
+        pyrStickerItems.push({ mesh, face: f, i, center: ctr });
+      }
+    }
+
+    // Subtle dark wireframe slice dividers along the 3 layer planes
+    const edgeMat = new THREE.LineBasicMaterial({ color: 0x334155, transparent: true, opacity: 0.55 });
+    const linePts = [];
+    for (const f of PYR_FACES) {
+      const [va, vb, vc] = PYR_FACE_VERTS[f].map(k => PYR_VERTS[k]);
+      const fnorm = pvNorm(pvCross(pvSub(vb, va), pvSub(vc, va)));
+      const pt = (row, col) => {
+        const wa = (3 - row) / 3, wb = (row - col) / 3, wc = col / 3;
+        return new THREE.Vector3(
+          va[0]*wa + vb[0]*wb + vc[0]*wc + fnorm[0]*0.015,
+          va[1]*wa + vb[1]*wb + vc[1]*wc + fnorm[1]*0.015,
+          va[2]*wa + vb[2]*wb + vc[2]*wc + fnorm[2]*0.015
+        );
+      };
+      for (const r of [1, 2]) {
+        linePts.push(pt(r, 0), pt(r, r));
+        linePts.push(pt(r, 0), pt(3, 3 - r));
+        linePts.push(pt(r, r), pt(3, r));
+      }
+    }
+    const lineGeo = new THREE.BufferGeometry().setFromPoints(linePts);
+    cubeGroup.add(new THREE.LineSegments(lineGeo, edgeMat));
+  }
+
+  function animatePyrMove3D(moveStr, reverse, onDone) {
+    const isPrime = moveStr.endsWith("'");
+    const base = isPrime ? moveStr.slice(0, -1) : moveStr;
+    const vKey = base.toUpperCase();
+    const includeMid = base === vKey;
+    const axisArr = pvNorm(PYR_VERTS[vKey]);
+    const axisVec = new THREE.Vector3(axisArr[0], axisArr[1], axisArr[2]);
+    const threshold = includeMid ? (0.75 * PYR_H - (2 * PYR_H) / 3) : (0.75 * PYR_H - PYR_H / 3);
+    let dir = isPrime ? 1 : -1;
+    if (reverse) dir = -dir;
+    const totalAngle = dir * (2 * Math.PI / 3);
+
+    const pivot = new THREE.Group();
+    cubeGroup.add(pivot);
+    const moving = [];
+    for (const item of pyrStickerItems) {
+      if (pvDot(item.center, axisArr) > threshold) moving.push(item.mesh);
+    }
+    for (const m of moving) pivot.attach(m);
+
+    const duration = Math.max(140, Math.round(360 / animSpeed));
+    const start = performance.now();
+    isAnimatingMove = true;
+
+    function tick(now) {
+      const t = Math.min(1, (now - start) / duration);
+      const ease = t < 0.5 ? 2 * t * t : 1 - Math.pow(-2 * t + 2, 2) / 2;
+      pivot.setRotationFromAxisAngle(axisVec, totalAngle * ease);
+      if (t < 1) {
+        requestAnimationFrame(tick);
+      } else {
+        for (const m of moving) cubeGroup.attach(m);
+        cubeGroup.remove(pivot);
+        isAnimatingMove = false;
+        onDone();
+      }
+    }
+    requestAnimationFrame(tick);
+  }
+
+  function build3DCube(cube) {
+    if (cube.type === "pyraminx") return build3DPyraminx(cube);
+    while (cubeGroup.children.length > 0) cubeGroup.remove(cubeGroup.children[0]);
+    cubieMeshes = [];
+    stickerMeshes = [];
+
+    const n = cube.N;
+    const totalSize = 3.2;
+    const cellSize = totalSize / n;
+    const cubieSize = cellSize * 0.92;
+    const stickerSize = cellSize * 0.80;
+    const half = (n - 1) / 2;
+
+    const bodyGeo = new THREE.BoxGeometry(cubieSize, cubieSize, cubieSize);
+    const bodyMat = new THREE.MeshStandardMaterial({ color: 0x0f172a, roughness: 0.45, metalness: 0.1 });
+    const stickerGeo = new THREE.PlaneGeometry(stickerSize, stickerSize);
+
+    for (let x = 0; x < n; x++) {
+      for (let y = 0; y < n; y++) {
+        for (let z = 0; z < n; z++) {
+          if (x > 0 && x < n - 1 && y > 0 && y < n - 1 && z > 0 && z < n - 1) continue;
+          const cubie = new THREE.Mesh(bodyGeo, bodyMat);
+          cubie.position.set((x - half) * cellSize, (y - half) * cellSize, (z - half) * cellSize);
+          cubeGroup.add(cubie);
+          cubieMeshes.push({ mesh: cubie, cx: x, cy: y, cz: z });
+
+          const offset = cubieSize / 2 + 0.008;
+          const addSticker = (face, r, c, pos, rot) => {
+            const colCode = cube.faces[face][r * n + c];
+            const mat = new THREE.MeshStandardMaterial({ color: COLOR_INFO[colCode].three, roughness: 0.25, metalness: 0.05 });
+            const st = new THREE.Mesh(stickerGeo, mat);
+            st.position.set(...pos);
+            st.rotation.set(...rot);
+            cubie.add(st);
+            stickerMeshes.push({ mesh: st, face, r, c });
+          };
+
+          if (y === n - 1) addSticker('U', z, x, [0, offset, 0], [-Math.PI / 2, 0, 0]);
+          if (y === 0)     addSticker('D', (n - 1) - z, x, [0, -offset, 0], [Math.PI / 2, 0, 0]);
+          if (z === n - 1) addSticker('F', (n - 1) - y, x, [0, 0, offset], [0, 0, 0]);
+          if (z === 0)     addSticker('B', (n - 1) - y, (n - 1) - x, [0, 0, -offset], [0, Math.PI, 0]);
+          if (x === n - 1) addSticker('R', (n - 1) - y, (n - 1) - z, [offset, 0, 0], [0, Math.PI / 2, 0]);
+          if (x === 0)     addSticker('L', (n - 1) - y, z, [-offset, 0, 0], [0, -Math.PI / 2, 0]);
+        }
+      }
+    }
+  }
+
+  function animateMove3D(moveStr, reverse, onDone) {
+    if (displayCube.type === "pyraminx") return animatePyrMove3D(moveStr, reverse, onDone);
+    const n = displayCube.N;
+    const { axis, layers, count } = parseMove(moveStr, n);
+    let turns = count;
+    let dir = -1; // CW around +axis normal
+    if (reverse) {
+      turns = count === 2 ? 2 : (4 - count);
+    }
+
+    const axisVec = new THREE.Vector3(
+      axis === 'R' ? 1 : axis === 'L' ? -1 : 0,
+      axis === 'U' ? 1 : axis === 'D' ? -1 : 0,
+      axis === 'F' ? 1 : axis === 'B' ? -1 : 0
+    );
+    const totalAngle = dir * (Math.PI / 2) * turns;
+    const pivot = new THREE.Group();
+    cubeGroup.add(pivot);
+
+    const moving = [];
+    for (const cm of cubieMeshes) {
+      let layerCoord;
+      if (axis === 'U') layerCoord = (n - 1) - cm.cy;
+      else if (axis === 'D') layerCoord = cm.cy;
+      else if (axis === 'R') layerCoord = (n - 1) - cm.cx;
+      else if (axis === 'L') layerCoord = cm.cx;
+      else if (axis === 'F') layerCoord = (n - 1) - cm.cz;
+      else if (axis === 'B') layerCoord = cm.cz;
+      if (layers.includes(layerCoord)) moving.push(cm.mesh);
+    }
+    for (const m of moving) pivot.attach(m);
+
+    const duration = Math.max(120, Math.round(320 / animSpeed)) * (turns === 2 ? 1.3 : 1);
+    const start = performance.now();
+    isAnimatingMove = true;
+
+    function tick(now) {
+      const t = Math.min(1, (now - start) / duration);
+      const ease = t < 0.5 ? 2 * t * t : 1 - Math.pow(-2 * t + 2, 2) / 2;
+      pivot.setRotationFromAxisAngle(axisVec, totalAngle * ease);
+      if (t < 1) {
+        requestAnimationFrame(tick);
+      } else {
+        for (const m of moving) cubeGroup.attach(m);
+        cubeGroup.remove(pivot);
+        isAnimatingMove = false;
+        onDone();
+      }
+    }
+    requestAnimationFrame(tick);
+  }
+
+  function renderLoop() {
+    requestAnimationFrame(renderLoop);
+    renderer.render(scene, camera);
+  }
+  renderLoop();
+
+  window.addEventListener('resize', () => {
+    const w = viewport.clientWidth, h = viewport.clientHeight;
+    if (w > 0 && h > 0) {
+      camera.aspect = w / h;
+      camera.updateProjectionMatrix();
+      renderer.setSize(w, h);
+    }
+  });
+
+  // ============================================================================
+  // MOVE VISUAL SVG GENERATOR (Nice-to-understand graphics!)
+  // ============================================================================
+  function getMoveSVG(moveStr) {
+    if (puzzleType === 'pyraminx') {
+      const isCCW = moveStr.endsWith("'");
+      const base = moveStr.replace("'", '');
+      const isTip = base === base.toLowerCase();
+      const color = isCCW ? '#f59e0b' : '#2dd4bf';
+      const arrow = isCCW
+        ? `<path d="M 38 14 A 16 16 0 1 0 43 32" fill="none" stroke="${color}" stroke-width="3.2" stroke-linecap="round"/><polygon points="34,10 43,12 37,20" fill="${color}"/>`
+        : `<path d="M 18 14 A 16 16 0 1 1 13 32" fill="none" stroke="${color}" stroke-width="3.2" stroke-linecap="round"/><polygon points="22,10 13,12 19,20" fill="${color}"/>`;
+      const tri = isTip
+        ? `<polygon points="28,12 42,38 14,38" fill="#1e293b" stroke="#475569" stroke-width="1.5"/><polygon points="28,12 33,21 23,21" fill="${color}" opacity="0.9"/>`
+        : `<polygon points="28,10 46,42 10,42" fill="#1e293b" stroke="#475569" stroke-width="1.5"/><polygon points="28,10 40,31 16,31" fill="${color}" opacity="0.75"/>`;
+      return `<svg viewBox="0 0 56 56" class="w-11 h-11">${tri}${arrow}<text x="28" y="48" text-anchor="middle" fill="#e2e8f0" font-size="9" font-weight="700" font-family="JetBrains Mono, monospace">${moveStr}</text></svg>`;
+    }
+    const isCCW = moveStr.endsWith("'");
+    const is180 = moveStr.endsWith('2');
+    const base = moveStr.replace(/['2]/g, '');
+    const color = isCCW ? '#f59e0b' : is180 ? '#10b981' : '#38bdf8';
+
+    // Determine arrow direction on a 2D cube face icon
+    let arrowPath = '';
+    if (['x', 'y', 'z'].includes(base)) {
+      arrowPath = isCCW
+        ? `<path d="M36 18 A14 14 0 1 0 38 30" fill="none" stroke="${color}" stroke-width="3.5" stroke-linecap="round"/><polygon points="36,12 42,21 31,21" fill="${color}"/>`
+        : `<path d="M18 18 A14 14 0 1 1 16 30" fill="none" stroke="${color}" stroke-width="3.5" stroke-linecap="round"/><polygon points="18,12 12,21 23,21" fill="${color}"/>`;
+    } else if (base.endsWith('R') || base.endsWith('L')) {
+      const up = (base.endsWith('R') && !isCCW) || (base.endsWith('L') && isCCW);
+      const xPos = base.endsWith('R') ? 35 : 19;
+      arrowPath = up
+        ? `<line x1="${xPos}" y1="40" x2="${xPos}" y2="16" stroke="${color}" stroke-width="4" stroke-linecap="round"/><polygon points="${xPos},10 ${xPos-6},20 ${xPos+6},20" fill="${color}"/>`
+        : `<line x1="${xPos}" y1="14" x2="${xPos}" y2="38" stroke="${color}" stroke-width="4" stroke-linecap="round"/><polygon points="${xPos},44 ${xPos-6},34 ${xPos+6},34" fill="${color}"/>`;
+    } else if (base.endsWith('U') || base.endsWith('D')) {
+      const left = (base.endsWith('U') && !isCCW) || (base.endsWith('D') && isCCW);
+      const yPos = base.endsWith('U') ? 19 : 35;
+      arrowPath = left
+        ? `<line x1="40" y1="${yPos}" x2="16" y2="${yPos}" stroke="${color}" stroke-width="4" stroke-linecap="round"/><polygon points="10,${yPos} 20,${yPos-6} 20,${yPos+6}" fill="${color}"/>`
+        : `<line x1="14" y1="${yPos}" x2="38" y2="${yPos}" stroke="${color}" stroke-width="4" stroke-linecap="round"/><polygon points="44,${yPos} 34,${yPos-6} 34,${yPos+6}" fill="${color}"/>`;
+    } else {
+      // F / B rotational arrow
+      arrowPath = isCCW
+        ? `<path d="M36 18 A13 13 0 1 0 36 36" fill="none" stroke="${color}" stroke-width="3.5" stroke-linecap="round"/><polygon points="36,12 41,21 31,21" fill="${color}"/>`
+        : `<path d="M18 18 A13 13 0 1 1 18 36" fill="none" stroke="${color}" stroke-width="3.5" stroke-linecap="round"/><polygon points="18,12 13,21 23,21" fill="${color}"/>`;
+    }
+
+    return `<svg viewBox="0 0 54 54" class="w-12 h-12">
+      <rect x="8" y="8" width="38" height="38" rx="6" fill="#0f172a" stroke="#334155" stroke-width="2"/>
+      <line x1="21" y1="8" x2="21" y2="46" stroke="#1e293b" stroke-width="1.5"/>
+      <line x1="33" y1="8" x2="33" y2="46" stroke="#1e293b" stroke-width="1.5"/>
+      <line x1="8" y1="21" x2="46" y2="21" stroke="#1e293b" stroke-width="1.5"/>
+      <line x1="8" y1="33" x2="46" y2="33" stroke="#1e293b" stroke-width="1.5"/>
+      ${arrowPath}
+    </svg>`;
+  }
+
+  // ============================================================================
+  // UI: 2D UNFOLDED NET & COLOR PALETTE
+  // ============================================================================
+  function renderPalette() {
+    const pal = document.getElementById('color-palette');
+    const isPyr = puzzleType === 'pyraminx';
+    const order = isPyr ? PYR_COLOR_ORDER : COLOR_ORDER;
+    const faceList = isPyr ? PYR_FACES : FACES;
+    const expected = isPyr ? 9 : N * N;
+    pal.className = isPyr ? 'grid grid-cols-4 gap-2' : 'grid grid-cols-6 gap-1.5';
+    const counts = { W: 0, Y: 0, G: 0, B: 0, R: 0, O: 0 };
+    for (const f of faceList) for (const c of displayCube.faces[f]) counts[c]++;
+    if (isPyr && !PYR_COLOR_ORDER.includes(selectedPaintColor)) selectedPaintColor = 'G';
+
+    pal.innerHTML = '';
+    for (const col of order) {
+      const info = COLOR_INFO[col];
+      const active = selectedPaintColor === col;
+      const ok = counts[col] === expected;
+      const btn = document.createElement('button');
+      btn.className = `flex flex-col items-center p-1.5 rounded-xl border transition ${active ? 'border-sky-400 bg-slate-800 ring-2 ring-sky-400/40' : 'border-slate-700 bg-slate-800/50 hover:bg-slate-800'}`;
+      btn.innerHTML = `
+        <span class="w-6 h-6 rounded-md border border-slate-900/40 shadow-sm" style="background:${info.hex}"></span>
+        <span class="mono text-[10px] mt-1 ${ok ? 'text-emerald-400' : 'text-amber-400 font-bold'}">${counts[col]}/${expected}</span>
+      `;
+      btn.addEventListener('click', () => { selectedPaintColor = col; renderPalette(); });
+      pal.appendChild(btn);
+    }
+
+    const valBox = document.getElementById('net-validation');
+    const v = validateCube(displayCube);
+    valBox.className = `text-xs px-3 py-2 rounded-lg border ${v.ok ? 'bg-emerald-500/10 border-emerald-500/30 text-emerald-300' : 'bg-amber-500/10 border-amber-500/30 text-amber-300'}`;
+    valBox.textContent = v.msg;
+  }
+
+
+  function renderPyr2DNet() {
+    const net = document.getElementById('net-grid');
+    net.className = 'flex items-center justify-center w-full select-none';
+    net.innerHTML = '';
+    // Unfolded regular triangle net (big triangle pointing down split into 4 faces):
+    // Center = F (upright), Left = L (upside-down left), Right = R (upside-down right), Bottom = D (upside-down)
+    const size = window.innerWidth < 460 ? 270 : 320;
+    const s = size * 0.42; // face side length
+    const h = s * Math.sqrt(3) / 2;
+    const cx = size / 2, topY = 14;
+    const V_U = [cx, topY];
+    const V_FL = [cx - s / 2, topY + h];
+    const V_FR = [cx + s / 2, topY + h];
+    const V_LL = [cx - s, topY];
+    const V_RR = [cx + s, topY];
+    const V_DB = [cx, topY + 2 * h];
+
+    const faceTris = [
+      { f: 'F', verts: [V_U, V_FL, V_FR], labelPos: [cx, topY + h * 0.62] },
+      { f: 'L', verts: [V_U, V_LL, V_FL], labelPos: [cx - s * 0.5, topY + h * 0.34] },
+      { f: 'R', verts: [V_U, V_FR, V_RR], labelPos: [cx + s * 0.5, topY + h * 0.34] },
+      { f: 'D', verts: [V_DB, V_FR, V_FL], labelPos: [cx, topY + h * 1.42] },
+    ];
+
+    const svgNS = 'http://www.w3.org/2000/svg';
+    const svg = document.createElementNS(svgNS, 'svg');
+    svg.setAttribute('viewBox', `0 0 ${size} ${Math.round(topY + 2 * h + 18)}`);
+    svg.setAttribute('class', 'w-full max-w-[320px] h-auto');
+
+    for (const ft of faceTris) {
+      const [va, vb, vc] = ft.verts;
+      const pt = (row, col) => {
+        const wa = (3 - row) / 3, wb = (row - col) / 3, wc = col / 3;
+        return [va[0]*wa + vb[0]*wb + vc[0]*wc, va[1]*wa + vb[1]*wb + vc[1]*wc];
+      };
+      for (let i = 0; i < 9; i++) {
+        const r = Math.floor(Math.sqrt(i));
+        const c = i - r * r;
+        let pts;
+        if (c % 2 === 0) {
+          const j = c / 2; pts = [pt(r, j), pt(r + 1, j), pt(r + 1, j + 1)];
+        } else {
+          const j = (c - 1) / 2; pts = [pt(r, j), pt(r + 1, j + 1), pt(r, j + 1)];
+        }
+        const poly = document.createElementNS(svgNS, 'polygon');
+        poly.setAttribute('points', pts.map(p => `${p[0].toFixed(1)},${p[1].toFixed(1)}`).join(' '));
+        poly.setAttribute('fill', COLOR_INFO[displayCube.faces[ft.f][i]].hex);
+        poly.setAttribute('stroke', '#0f172a');
+        poly.setAttribute('stroke-width', '2');
+        poly.style.cursor = 'pointer';
+        poly.addEventListener('click', () => {
+          stopPlay();
+          displayCube.faces[ft.f][i] = selectedPaintColor;
+          baseCube = cloneCube(displayCube);
+          solutionStages = [];
+          flatSteps = [];
+          currentStep = 0;
+          build3DCube(displayCube);
+          renderPalette();
+          render2DNet();
+          renderLessonUI();
+        });
+        svg.appendChild(poly);
+      }
+      const lbl = document.createElementNS(svgNS, 'text');
+      lbl.setAttribute('x', ft.labelPos[0]);
+      lbl.setAttribute('y', ft.labelPos[1]);
+      lbl.setAttribute('text-anchor', 'middle');
+      lbl.setAttribute('fill', '#0f172a');
+      lbl.setAttribute('font-size', '11');
+      lbl.setAttribute('font-weight', '800');
+      lbl.setAttribute('opacity', '0.55');
+      lbl.setAttribute('pointer-events', 'none');
+      lbl.textContent = ft.f;
+      svg.appendChild(lbl);
+    }
+    net.appendChild(svg);
+    renderPalette();
+  }
+
+  function render2DNet() {
+    if (puzzleType === 'pyraminx') return renderPyr2DNet();
+    const net = document.getElementById('net-grid');
+    net.className = 'grid grid-cols-4 gap-2 select-none';
+    net.innerHTML = '';
+    // Layout: 4 cols x 3 rows:
+    // [., U, ., .]
+    // [L, F, R, B]
+    // [., D, ., .]
+    const layout = [
+      null, 'U', null, null,
+      'L',  'F', 'R',  'B',
+      null, 'D', null, null
+    ];
+    const isNarrow = window.innerWidth < 460;
+    const tilePx = isNarrow
+      ? (N === 5 ? 13 : N === 4 ? 17 : N === 3 ? 21 : 27)
+      : (N === 5 ? 16 : N === 4 ? 20 : N === 3 ? 25 : 32);
+
+    for (const f of layout) {
+      if (!f) {
+        const empty = document.createElement('div');
+        net.appendChild(empty);
+        continue;
+      }
+      const faceBox = document.createElement('div');
+      faceBox.className = 'relative p-1 bg-slate-900 rounded-lg border border-slate-700/80 grid gap-0.5';
+      faceBox.style.gridTemplateColumns = `repeat(${N}, ${tilePx}px)`;
+      for (let i = 0; i < N * N; i++) {
+        const col = displayCube.faces[f][i];
+        const btn = document.createElement('button');
+        btn.className = 'sticker-btn rounded-sm border border-slate-950/50';
+        btn.style.width = `${tilePx}px`;
+        btn.style.height = `${tilePx}px`;
+        btn.style.background = COLOR_INFO[col].hex;
+        btn.title = `${f} sticker ${i + 1}`;
+        btn.addEventListener('click', () => {
+          stopPlay();
+          displayCube.faces[f][i] = selectedPaintColor;
+          baseCube = cloneCube(displayCube);
+          solutionStages = [];
+          flatSteps = [];
+          currentStep = 0;
+          build3DCube(displayCube);
+          renderPalette();
+          render2DNet();
+          renderLessonUI();
+        });
+        faceBox.appendChild(btn);
+      }
+      const lbl = document.createElement('span');
+      lbl.className = 'absolute -top-2 -right-1.5 px-1 rounded bg-slate-800 border border-slate-600 text-[9px] font-bold text-slate-300 pointer-events-none';
+      lbl.textContent = f;
+      faceBox.appendChild(lbl);
+      net.appendChild(faceBox);
+    }
+    renderPalette();
+  }
+
+  // ============================================================================
+  // UI: LESSON & PLAYBACK
+  // ============================================================================
+  function renderLessonUI() {
+    const emptyEl = document.getElementById('lesson-empty');
+    const contentEl = document.getElementById('lesson-content');
+    const moveCard = document.getElementById('move-graphic-card');
+
+    if (flatSteps.length === 0) {
+      emptyEl.classList.remove('hidden');
+      contentEl.classList.add('hidden');
+      moveCard.classList.add('hidden');
+      document.getElementById('stage-badge').textContent = isCubeSolved(displayCube) ? 'Solved' : 'Edited';
+      document.getElementById('stage-title').textContent = isCubeSolved(displayCube) ? 'Cube is solved! Click Scramble to practice.' : 'Click "Solve & Teach" to generate your guide';
+      document.getElementById('overall-progress').style.width = '0%';
+      document.getElementById('overall-pct').textContent = '0 / 0';
+      updateTransportButtons();
+      return;
+    }
+
+    emptyEl.classList.add('hidden');
+    contentEl.classList.remove('hidden');
+    contentEl.classList.add('flex');
+
+    const total = flatSteps.length;
+    const pct = Math.round((currentStep / total) * 100);
+    document.getElementById('overall-progress').style.width = `${pct}%`;
+    document.getElementById('overall-pct').textContent = `${currentStep} / ${total}`;
+
+    // Determine active stage
+    const activeIdx = currentStep < total ? flatSteps[currentStep].stageIdx : solutionStages.length - 1;
+    const st = solutionStages[activeIdx];
+    document.getElementById('stage-badge').textContent = `Stage ${activeIdx + 1}/${solutionStages.length}`;
+    document.getElementById('stage-title').textContent = st.title;
+
+    document.getElementById('lesson-stage-num').textContent = `Stage ${activeIdx + 1} of ${solutionStages.length}`;
+    document.getElementById('lesson-stage-moves-count').textContent = `${st.moves.length} moves`;
+    document.getElementById('lesson-stage-name').textContent = st.title;
+    document.getElementById('lesson-stage-desc').textContent = st.description;
+    document.getElementById('lesson-stage-tip').textContent = st.tip;
+
+    // Move graphic card
+    if (currentStep < total) {
+      const stepObj = flatSteps[currentStep];
+      moveCard.classList.remove('hidden');
+      document.getElementById('move-svg-box').innerHTML = getMoveSVG(stepObj.move);
+      document.getElementById('current-move-label').textContent = stepObj.move;
+      document.getElementById('current-step-counter').textContent = `Next: Step ${currentStep + 1} / ${total}`;
+      document.getElementById('current-move-note').textContent = stepObj.note || `Apply ${stepObj.move}`;
+    } else {
+      moveCard.classList.remove('hidden');
+      document.getElementById('move-svg-box').innerHTML = `<i data-lucide="trophy" class="w-8 h-8 text-emerald-400"></i>`;
+      document.getElementById('current-move-label').textContent = 'Solved!';
+      document.getElementById('current-step-counter').textContent = `${total} / ${total} moves`;
+      document.getElementById('current-move-note').textContent = 'Great job! Every face is complete.';
+      lucide.createIcons();
+    }
+
+    // Current stage move pills
+    const movesListEl = document.getElementById('stage-moves-list');
+    movesListEl.innerHTML = '';
+    let globalOffset = 0;
+    for (let i = 0; i < activeIdx; i++) globalOffset += solutionStages[i].moves.length;
+
+    st.moves.forEach((mObj, idx) => {
+      const gIdx = globalOffset + idx;
+      const isNext = gIdx === currentStep;
+      const isDone = gIdx < currentStep;
+      const btn = document.createElement('button');
+      btn.className = `move-pill mono px-2.5 py-1 rounded-lg text-xs font-bold border ${
+        isNext ? 'active bg-sky-500 text-slate-950 border-sky-300' :
+        isDone ? 'bg-emerald-500/15 text-emerald-300 border-emerald-500/30' :
+        'bg-slate-800 text-slate-300 border-slate-700 hover:bg-slate-700'
+      }`;
+      btn.textContent = mObj.move;
+      btn.title = mObj.note;
+      btn.addEventListener('click', () => jumpToStep(gIdx));
+      movesListEl.appendChild(btn);
+    });
+
+    // All stages overview
+    const allEl = document.getElementById('all-stages-list');
+    allEl.innerHTML = '';
+    let off = 0;
+    solutionStages.forEach((sObj, sIdx) => {
+      const startOff = off;
+      const endOff = off + sObj.moves.length;
+      off = endOff;
+      const done = currentStep >= endOff;
+      const active = sIdx === activeIdx && currentStep < total;
+      const row = document.createElement('button');
+      row.className = `w-full text-left px-3 py-2 rounded-xl border text-xs flex items-center justify-between transition ${
+        active ? 'bg-sky-500/15 border-sky-500/40 text-white' :
+        done ? 'bg-emerald-500/10 border-emerald-500/20 text-emerald-300' :
+        'bg-slate-800/40 border-slate-800 text-slate-400 hover:bg-slate-800'
+      }`;
+      row.innerHTML = `
+        <span class="font-medium truncate">${sObj.title}</span>
+        <span class="mono text-[11px] shrink-0 ml-2">${sObj.moves.length}m</span>
+      `;
+      row.addEventListener('click', () => jumpToStep(startOff));
+      allEl.appendChild(row);
+    });
+
+    updateTransportButtons();
+  }
+
+  function updateTransportButtons() {
+    const hasSteps = flatSteps.length > 0;
+    document.getElementById('btn-first').disabled = !hasSteps || currentStep === 0;
+    document.getElementById('btn-prev').disabled = !hasSteps || currentStep === 0;
+    document.getElementById('btn-play').disabled = !hasSteps || currentStep >= flatSteps.length;
+    document.getElementById('btn-next').disabled = !hasSteps || currentStep >= flatSteps.length;
+    document.getElementById('btn-last').disabled = !hasSteps || currentStep >= flatSteps.length;
+    document.getElementById('play-label').textContent = isPlaying ? 'Pause' : 'Play';
+  }
+
+  function jumpToStep(targetStep) {
+    stopPlay();
+    if (isAnimatingMove) return;
+    currentStep = Math.max(0, Math.min(flatSteps.length, targetStep));
+    displayCube = cloneCube(baseCube);
+    for (let i = 0; i < currentStep; i++) applyMove(displayCube, flatSteps[i].move);
+    build3DCube(displayCube);
+    render2DNet();
+    renderLessonUI();
+  }
+
+  function stepForward(auto = false) {
+    if (isAnimatingMove || currentStep >= flatSteps.length) {
+      if (currentStep >= flatSteps.length) stopPlay();
+      return;
+    }
+    const moveStr = flatSteps[currentStep].move;
+    animateMove3D(moveStr, false, () => {
+      applyMove(displayCube, moveStr);
+      currentStep++;
+      build3DCube(displayCube);
+      render2DNet();
+      renderLessonUI();
+      if (currentStep >= flatSteps.length) {
+        stopPlay();
+        if (typeof confetti === 'function') confetti({ particleCount: 70, spread: 60, origin: { y: 0.6 } });
+        showToast(puzzleType === 'pyraminx' ? 'Pyraminx solved! Nice work!' : 'Cube solved! Nice work!', 'success');
+      } else if (auto && isPlaying) {
+        playTimer = setTimeout(() => stepForward(true), Math.max(80, Math.round(250 / animSpeed)));
+      }
+    });
+  }
+
+  function stepBackward() {
+    stopPlay();
+    if (isAnimatingMove || currentStep <= 0) return;
+    const moveStr = flatSteps[currentStep - 1].move;
+    animateMove3D(moveStr, true, () => {
+      applyMove(displayCube, invertMove(moveStr));
+      currentStep--;
+      build3DCube(displayCube);
+      render2DNet();
+      renderLessonUI();
+    });
+  }
+
+  function startPlay() {
+    if (flatSteps.length === 0 || currentStep >= flatSteps.length) return;
+    isPlaying = true;
+    updateTransportButtons();
+    stepForward(true);
+  }
+
+  function stopPlay() {
+    isPlaying = false;
+    if (playTimer) { clearTimeout(playTimer); playTimer = null; }
+    updateTransportButtons();
+  }
+
+  // ============================================================================
+  // SOLVE ACTION
+  // ============================================================================
+  function solveCurrentCube() {
+    stopPlay();
+    const v = validateCube(displayCube);
+    if (!v.ok) {
+      showToast(v.msg, 'error');
+      switchTab('net');
+      return;
+    }
+    baseCube = cloneCube(displayCube);
+    let res;
+    try {
+      if (puzzleType === 'pyraminx') res = solvePyraminx(baseCube);
+      else if (N === 2) res = solve2x2(baseCube);
+      else if (N === 3) res = solve3x3(baseCube);
+      else res = solveBigCube(baseCube);
+    } catch (err) {
+      showToast('Could not solve this cube state. Please verify all stickers.', 'error');
+      return;
+    }
+
+    if (!res.solved) {
+      showToast('This color layout is not physically solvable (check for a twisted corner or swapped edge).', 'error');
+      switchTab('net');
+      return;
+    }
+
+    solutionStages = res.stages.filter(st => st.moves.length > 0);
+    flatSteps = [];
+    solutionStages.forEach((st, sIdx) => {
+      for (const m of st.moves) flatSteps.push({ stageIdx: sIdx, move: m.move, note: m.note });
+    });
+    currentStep = 0;
+
+    if (flatSteps.length === 0) {
+      showToast('This cube is already solved!', 'success');
+    } else {
+      showToast(`Generated ${solutionStages.length}-stage beginner guide (${flatSteps.length} moves)!`, 'success');
+    }
+    switchTab('lesson');
+    renderLessonUI();
+  }
+
+  // ============================================================================
+  // CAMERA & PHOTO CAPTURE WIZARD
+  // ============================================================================
+  const SCAN_FACES_CUBE = [
+    { f: 'F', label: 'Front (Green)',  hint: 'Hold White on Top, Green facing camera.' },
+    { f: 'R', label: 'Right (Red)',    hint: 'Turn cube 90° left so Red faces camera (White still on Top).' },
+    { f: 'B', label: 'Back (Blue)',    hint: 'Turn cube 90° left so Blue faces camera (White still on Top).' },
+    { f: 'L', label: 'Left (Orange)',  hint: 'Turn cube 90° left so Orange faces camera (White still on Top).' },
+    { f: 'U', label: 'Top (White)',    hint: 'Tilt cube forward 90° so White faces camera (Green on Bottom).' },
+    { f: 'D', label: 'Bottom (Yellow)',hint: 'Tilt cube backward 90° from Front so Yellow faces camera (Green on Top).' }
+  ];
+  const SCAN_FACES_PYR = [
+    { f: 'F', label: 'Front (Green)',  hint: 'Hold the Green triangle facing straight at the camera, Top tip up.' },
+    { f: 'R', label: 'Right (Red)',    hint: 'Rotate 120° left so the Red face faces the camera, Top tip up.' },
+    { f: 'L', label: 'Left (Blue)',    hint: 'Rotate 120° left so the Blue face faces the camera, Top tip up.' },
+    { f: 'D', label: 'Bottom (Yellow)',hint: 'Tilt backward so the Yellow base triangle faces the camera.' }
+  ];
+  function getScanFaces() { return puzzleType === 'pyraminx' ? SCAN_FACES_PYR : SCAN_FACES_CUBE; }
+  function classifyRGBForPuzzle(r, g, b) {
+    const c = classifyRGB(r, g, b);
+    if (puzzleType !== 'pyraminx') return c;
+    if (PYR_COLOR_ORDER.includes(c)) return c;
+    // Map W/O to nearest Pyraminx color
+    if (c === 'O') return 'R';
+    if (r >= g && r >= b) return 'R';
+    if (g >= r && g >= b) return 'G';
+    return 'B';
+  }
+
+  let scanFaceIdx = 0;
+  let scannedFaces = {};
+  let camStream = null;
+  let scanSource = 'camera'; // 'camera' | 'photo'
+  let loadedPhotoImg = null;
+  let camLoopId = null;
+
+  function classifyRGB(r, g, b) {
+    // Convert RGB (0..255) to HSV
+    const rn = r / 255, gn = g / 255, bn = b / 255;
+    const max = Math.max(rn, gn, bn), min = Math.min(rn, gn, bn);
+    const d = max - min;
+    const s = max === 0 ? 0 : d / max;
+    let h = 0;
+    if (d !== 0) {
+      if (max === rn) h = ((gn - bn) / d + (gn < bn ? 6 : 0)) * 60;
+      else if (max === gn) h = ((bn - rn) / d + 2) * 60;
+      else h = ((rn - gn) / d + 4) * 60;
+    }
+    if (s < 0.25 && max > 0.45) return 'W';
+    if (h >= 40 && h < 75) return 'Y';
+    if (h >= 75 && h < 165) return 'G';
+    if (h >= 165 && h < 270) return 'B';
+    if (h >= 12 && h < 40) return 'O';
+    return 'R';
+  }
+
+  function getGridParams() {
+    const scale = parseInt(document.getElementById('grid-scale').value, 10) / 100;
+    const ox = parseInt(document.getElementById('grid-ox').value, 10) / 100;
+    const oy = parseInt(document.getElementById('grid-oy').value, 10) / 100;
+    return { scale, ox, oy };
+  }
+
+  function sampleFromSource(doSave) {
+    const ov = document.getElementById('overlay-canvas');
+    const video = document.getElementById('cam-video');
+    const pCanvas = document.getElementById('photo-canvas');
+    const w = ov.clientWidth || 320, h = ov.clientHeight || 320;
+    if (ov.width !== w) ov.width = w;
+    if (ov.height !== h) ov.height = h;
+    const octx = ov.getContext('2d');
+    octx.clearRect(0, 0, w, h);
+
+    const { scale, ox, oy } = getGridParams();
+    const boxSize = Math.min(w, h) * scale;
+    const startX = (w - boxSize) / 2 + ox * w;
+    const startY = (h - boxSize) / 2 + oy * h;
+    const cell = boxSize / N;
+
+    // Draw sampling buffer
+    const tmp = document.createElement('canvas');
+    tmp.width = w; tmp.height = h;
+    const tctx = tmp.getContext('2d', { willReadFrequently: true });
+    let hasPixels = false;
+
+    if (scanSource === 'camera' && video.readyState >= 2) {
+      const vw = video.videoWidth, vh = video.videoHeight;
+      const vAspect = vw / vh, cAspect = w / h;
+      let sx = 0, sy = 0, sw = vw, sh = vh;
+      if (vAspect > cAspect) { sw = vh * cAspect; sx = (vw - sw) / 2; }
+      else { sh = vw / cAspect; sy = (vh - sh) / 2; }
+      tctx.drawImage(video, sx, sy, sw, sh, 0, 0, w, h);
+      hasPixels = true;
+    } else if (scanSource === 'photo' && loadedPhotoImg) {
+      const iw = loadedPhotoImg.width, ih = loadedPhotoImg.height;
+      const ratio = Math.min(w / iw, h / ih);
+      const dw = iw * ratio, dh = ih * ratio;
+      tctx.drawImage(loadedPhotoImg, (w - dw) / 2, (h - dh) / 2, dw, dh);
+      hasPixels = true;
+    }
+
+    const sampled = [];
+    if (puzzleType === 'pyraminx') {
+      const side = gridSize;
+      const triH = side * Math.sqrt(3) / 2;
+      const topX = startX + side / 2;
+      const topY = startY + (side - triH) / 2;
+      const pt = (r, c) => [topX - (r / 3) * (side / 2) + (c / 3) * side, topY + (r / 3) * triH];
+      for (let i = 0; i < 9; i++) {
+        const r = Math.floor(Math.sqrt(i)), c = i - r * r;
+        const pts = c % 2 === 0 ? [pt(r, c/2), pt(r+1, c/2), pt(r+1, c/2+1)] : [pt(r, (c-1)/2), pt(r+1, (c-1)/2+1), pt(r, (c-1)/2+1)];
+        octx.strokeStyle = 'rgba(255,255,255,0.88)';
+        octx.lineWidth = 2;
+        octx.beginPath();
+        octx.moveTo(pts[0][0], pts[0][1]); octx.lineTo(pts[1][0], pts[1][1]); octx.lineTo(pts[2][0], pts[2][1]);
+        octx.closePath(); octx.stroke();
+        const cx = Math.round((pts[0][0] + pts[1][0] + pts[2][0]) / 3);
+        const cy = Math.round((pts[0][1] + pts[1][1] + pts[2][1]) / 3);
+        if (hasPixels && cx >= 4 && cy >= 4 && cx < w - 4 && cy < h - 4) {
+          const data = tctx.getImageData(cx - 3, cy - 3, 7, 7).data;
+          let sr = 0, sg = 0, sb = 0, cnt = data.length / 4;
+          for (let k = 0; k < data.length; k += 4) { sr += data[k]; sg += data[k+1]; sb += data[k+2]; }
+          const col = classifyRGBForPuzzle(sr / cnt, sg / cnt, sb / cnt);
+          sampled.push(col);
+          octx.fillStyle = COLOR_INFO[col].hex;
+          octx.beginPath();
+          octx.arc(cx, cy, Math.max(5, side * 0.04), 0, Math.PI * 2);
+          octx.fill();
+          octx.strokeStyle = '#0f172a'; octx.lineWidth = 1.5; octx.stroke();
+        }
+      }
+      if (doSave && sampled.length === 9) {
+        const sf = getScanFaces()[scanFaceIdx];
+        scannedFaces[sf.f] = sampled;
+        renderScanPreview();
+        showToast(`Captured ${sf.label}!`, 'success');
+        if (scanFaceIdx < getScanFaces().length - 1) { scanFaceIdx++; renderScanUI(); }
+      }
+      return;
+    }
+
+    for (let r = 0; r < N; r++) {
+      for (let c = 0; c < N; c++) {
+        const cx = Math.round(startX + (c + 0.5) * cell);
+        const cy = Math.round(startY + (r + 0.5) * cell);
+        octx.strokeStyle = 'rgba(255,255,255,0.85)';
+        octx.lineWidth = 2;
+        octx.strokeRect(startX + c * cell + 2, startY + r * cell + 2, cell - 4, cell - 4);
+
+        if (hasPixels && cx >= 4 && cy >= 4 && cx < w - 4 && cy < h - 4) {
+          const data = tctx.getImageData(cx - 3, cy - 3, 7, 7).data;
+          let sr = 0, sg = 0, sb = 0, cnt = data.length / 4;
+          for (let i = 0; i < data.length; i += 4) { sr += data[i]; sg += data[i+1]; sb += data[i+2]; }
+          const col = classifyRGB(sr / cnt, sg / cnt, sb / cnt);
+          sampled.push(col);
+          octx.fillStyle = COLOR_INFO[col].hex;
+          octx.beginPath();
+          octx.arc(cx, cy, Math.max(5, cell * 0.16), 0, Math.PI * 2);
+          octx.fill();
+          octx.strokeStyle = '#0f172a';
+          octx.lineWidth = 1.5;
+          octx.stroke();
+        }
+      }
+    }
+
+    if (doSave && sampled.length === N * N) {
+      const f = getScanFaces()[scanFaceIdx].f;
+      scannedFaces[f] = sampled;
+      renderScanPreview();
+      showToast(`Captured ${getScanFaces()[scanFaceIdx].label}!`, 'success');
+      if (scanFaceIdx < getScanFaces().length - 1) { scanFaceIdx++; renderScanUI(); }
+    }
+  }
+
+  function renderScanUI() {
+    const pills = document.getElementById('scan-face-pills');
+    pills.innerHTML = '';
+    getScanFaces().forEach((sf, idx) => {
+      const active = idx === scanFaceIdx;
+      const done = !!scannedFaces[sf.f];
+      const b = document.createElement('button');
+      b.className = `px-2.5 py-1 rounded-lg text-xs font-semibold border transition ${
+        active ? 'bg-sky-500 text-slate-950 border-sky-400' :
+        done ? 'bg-emerald-500/15 text-emerald-300 border-emerald-500/30' :
+        'bg-slate-800 text-slate-300 border-slate-700 hover:bg-slate-700'
+      }`;
+      b.textContent = `${sf.f}${done ? ' ✓' : ''}`;
+      b.addEventListener('click', () => { scanFaceIdx = idx; renderScanUI(); });
+      pills.appendChild(b);
+    });
+    const cur = getScanFaces()[scanFaceIdx];
+    document.getElementById('scan-instruction').textContent = cur.hint;
+    document.getElementById('scan-face-badge').textContent = cur.label;
+    renderScanPreview();
+  }
+
+  function renderScanPreview() {
+    const facesList = getScanFaces();
+    const f = facesList[scanFaceIdx].f;
+    const arr = scannedFaces[f] || displayCube.faces[f].slice();
+    if (!scannedFaces[f]) scannedFaces[f] = arr;
+    const grid = document.getElementById('scan-preview-grid');
+    grid.innerHTML = '';
+    if (puzzleType === 'pyraminx') {
+      grid.style.display = 'flex';
+      grid.style.alignItems = 'center';
+      grid.style.justifyContent = 'center';
+      const svgNS = 'http://www.w3.org/2000/svg';
+      const svg = document.createElementNS(svgNS, 'svg');
+      svg.setAttribute('viewBox', '0 0 180 160');
+      svg.setAttribute('class', 'w-full h-full');
+      const va = [90, 8], vb = [10, 150], vc = [170, 150];
+      const pt = (r, c) => {
+        const wa = (3 - r) / 3, wb = (r - c) / 3, wc = c / 3;
+        return [va[0]*wa + vb[0]*wb + vc[0]*wc, va[1]*wa + vb[1]*wb + vc[1]*wc];
+      };
+      for (let i = 0; i < 9; i++) {
+        const r = Math.floor(Math.sqrt(i)), c = i - r * r;
+        const pts = c % 2 === 0 ? [pt(r, c/2), pt(r+1, c/2), pt(r+1, c/2+1)] : [pt(r, (c-1)/2), pt(r+1, (c-1)/2+1), pt(r, (c-1)/2+1)];
+        const poly = document.createElementNS(svgNS, 'polygon');
+        poly.setAttribute('points', pts.map(p => `${p[0].toFixed(1)},${p[1].toFixed(1)}`).join(' '));
+        poly.setAttribute('fill', COLOR_INFO[arr[i]].hex);
+        poly.setAttribute('stroke', '#0f172a');
+        poly.setAttribute('stroke-width', '3');
+        poly.style.cursor = 'pointer';
+        poly.addEventListener('click', () => {
+          const nextCol = PYR_COLOR_ORDER[(PYR_COLOR_ORDER.indexOf(arr[i]) + 1) % PYR_COLOR_ORDER.length];
+          scannedFaces[f][i] = nextCol;
+          renderScanPreview();
+        });
+        svg.appendChild(poly);
+      }
+      grid.appendChild(svg);
+      document.getElementById('scan-status-summary').textContent = `${Object.keys(scannedFaces).length} / ${facesList.length} faces ready`;
+      return;
+    }
+    grid.style.display = 'grid';
+    grid.style.gridTemplateColumns = `repeat(${N}, minmax(0, 1fr))`;
+    arr.forEach((col, i) => {
+      const b = document.createElement('button');
+      b.className = 'rounded border border-slate-900/50 transition hover:scale-105';
+      b.style.background = COLOR_INFO[col].hex;
+      b.addEventListener('click', () => {
+        const nextCol = COLOR_ORDER[(COLOR_ORDER.indexOf(col) + 1) % COLOR_ORDER.length];
+        scannedFaces[f][i] = nextCol;
+        renderScanPreview();
+      });
+      grid.appendChild(b);
+    });
+    const capturedCount = Object.keys(scannedFaces).length;
+    document.getElementById('scan-status-summary').textContent = `${capturedCount} / ${facesList.length} faces ready`;
+  }
+
+  async function startCamera() {
+    scanSource = 'camera';
+    document.getElementById('cam-video').classList.remove('hidden');
+    document.getElementById('photo-canvas').classList.add('hidden');
+    document.getElementById('cam-fallback').classList.add('hidden');
+    document.getElementById('btn-src-cam').className = 'flex-1 py-1.5 rounded-lg text-xs font-semibold bg-sky-500 text-slate-950 transition';
+
+    if (camStream) return;
+    try {
+      if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) throw new Error('No camera API');
+      camStream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment' } });
+      document.getElementById('cam-video').srcObject = camStream;
+    } catch {
+      document.getElementById('cam-fallback').classList.remove('hidden');
+    }
+  }
+
+  function stopCamera() {
+    if (camLoopId) { cancelAnimationFrame(camLoopId); camLoopId = null; }
+    if (camStream) {
+      camStream.getTracks().forEach(t => t.stop());
+      camStream = null;
+    }
+  }
+
+  function runOverlayLoop() {
+    if (document.getElementById('modal-camera').classList.contains('hidden')) return;
+    sampleFromSource(false);
+    camLoopId = requestAnimationFrame(runOverlayLoop);
+  }
+
+  document.getElementById('btn-open-camera').addEventListener('click', () => {
+    scannedFaces = {};
+    const fList = puzzleType === 'pyraminx' ? PYR_FACES : FACES;
+    for (const f of fList) scannedFaces[f] = displayCube.faces[f].slice();
+    scanFaceIdx = 0;
+    document.getElementById('modal-camera').classList.remove('hidden');
+    renderScanUI();
+    startCamera().then(() => { runOverlayLoop(); });
+  });
+
+  document.getElementById('btn-close-camera').addEventListener('click', () => {
+    stopCamera();
+    document.getElementById('modal-camera').classList.add('hidden');
+  });
+
+  document.getElementById('btn-src-cam').addEventListener('click', () => { startCamera(); });
+
+  document.getElementById('input-photo').addEventListener('change', (e) => {
+    const file = e.target.files[0];
+    if (!file) return;
+    const reader = new FileReader();
+    reader.onload = (ev) => {
+      const img = new Image();
+      img.onload = () => {
+        loadedPhotoImg = img;
+        scanSource = 'photo';
+        document.getElementById('cam-video').classList.add('hidden');
+        document.getElementById('cam-fallback').classList.add('hidden');
+        const pc = document.getElementById('photo-canvas');
+        pc.classList.remove('hidden');
+        pc.width = pc.clientWidth || 320;
+        pc.height = pc.clientHeight || 320;
+        const pctx = pc.getContext('2d');
+        pctx.clearRect(0, 0, pc.width, pc.height);
+        const ratio = Math.min(pc.width / img.width, pc.height / img.height);
+        pctx.drawImage(img, (pc.width - img.width * ratio) / 2, (pc.height - img.height * ratio) / 2, img.width * ratio, img.height * ratio);
+        document.getElementById('btn-src-cam').className = 'flex-1 py-1.5 rounded-lg text-xs font-semibold bg-slate-800 text-slate-300 border border-slate-700 transition';
+      };
+      img.src = ev.target.result;
+    };
+    reader.readAsDataURL(file);
+  });
+
+  document.getElementById('btn-capture-face').addEventListener('click', () => sampleFromSource(true));
+
+  document.getElementById('btn-apply-scan').addEventListener('click', () => {
+    stopPlay();
+    const fList = puzzleType === 'pyraminx' ? PYR_FACES : FACES;
+    const expLen = puzzleType === 'pyraminx' ? 9 : N * N;
+    for (const f of fList) {
+      if (scannedFaces[f] && scannedFaces[f].length === expLen) {
+        displayCube.faces[f] = scannedFaces[f].slice();
+      }
+    }
+    baseCube = cloneCube(displayCube);
+    stopCamera();
+    document.getElementById('modal-camera').classList.add('hidden');
+    build3DCube(displayCube);
+    render2DNet();
+    solveCurrentCube();
+  });
+
+  // ============================================================================
+  // NAVIGATION, TABS, SIZE SWITCHING & CONTROLS
+  // ============================================================================
+  function switchTab(tab) {
+    const isLesson = tab === 'lesson';
+    document.getElementById('tab-lesson').className = `py-3 text-sm font-semibold border-b-2 flex items-center justify-center gap-2 transition ${isLesson ? 'border-sky-500 text-sky-400' : 'border-transparent text-slate-400 hover:text-slate-200'}`;
+    document.getElementById('tab-net').className = `py-3 text-sm font-semibold border-b-2 flex items-center justify-center gap-2 transition ${!isLesson ? 'border-sky-500 text-sky-400' : 'border-transparent text-slate-400 hover:text-slate-200'}`;
+    document.getElementById('panel-lesson').classList.toggle('hidden', !isLesson);
+    document.getElementById('panel-net').classList.toggle('hidden', isLesson);
+    if (!isLesson) document.getElementById('panel-net').classList.add('flex');
+  }
+
+  document.getElementById('tab-lesson').addEventListener('click', () => switchTab('lesson'));
+  document.getElementById('tab-net').addEventListener('click', () => switchTab('net'));
+
+  function setCubeSize(newVal) {
+    stopPlay();
+    if (newVal === 'pyr') {
+      puzzleType = 'pyraminx';
+      N = 3;
+      selectedPaintColor = 'G';
+      baseCube = createSolvedPyr();
+      displayCube = createSolvedPyr();
+    } else {
+      puzzleType = 'cube';
+      N = parseInt(newVal, 10);
+      baseCube = createSolvedCube(N);
+      displayCube = createSolvedCube(N);
+    }
+    document.querySelectorAll('.size-btn').forEach(b => {
+      const active = (puzzleType === 'pyraminx' && b.dataset.size === 'pyr') ||
+                     (puzzleType === 'cube' && parseInt(b.dataset.size, 10) === N);
+      b.className = `size-btn flex-1 md:flex-none px-2.5 py-1.5 md:py-1 text-xs font-semibold rounded-lg transition whitespace-nowrap ${active ? 'bg-sky-500 text-slate-950 shadow' : 'text-slate-300 hover:bg-slate-700'}`;
+    });
+    solutionStages = [];
+    flatSteps = [];
+    currentStep = 0;
+    build3DCube(displayCube);
+    render2DNet();
+    renderLessonUI();
+  }
+
+  document.querySelectorAll('.size-btn').forEach(b => {
+    b.addEventListener('click', () => setCubeSize(b.dataset.size === 'pyr' ? 'pyr' : parseInt(b.dataset.size, 10)));
+  });
+
+  document.getElementById('btn-scramble').addEventListener('click', () => {
+    stopPlay();
+    if (isAnimatingMove) return;
+    if (puzzleType === 'pyraminx') {
+      displayCube = createSolvedPyr();
+      const scr = generatePyrScramble(16);
+      applyMoves(displayCube, scr);
+      baseCube = cloneCube(displayCube);
+      solutionStages = [];
+      flatSteps = [];
+      currentStep = 0;
+      build3DCube(displayCube);
+      render2DNet();
+      renderLessonUI();
+      showToast(`Scrambled 3-level Pyraminx (${scr.length} moves). Click "Solve & Teach"!`, 'info');
+      return;
+    }
+    displayCube = createSolvedCube(N);
+    const scr = generateScramble(N, N >= 4 ? 22 : 18);
+    applyMoves(displayCube, scr);
+    baseCube = cloneCube(displayCube);
+    solutionStages = [];
+    flatSteps = [];
+    currentStep = 0;
+    build3DCube(displayCube);
+    render2DNet();
+    renderLessonUI();
+    showToast(`Scrambled ${N}×${N}×${N} cube (${scr.length} moves). Click "Solve & Teach"!`, 'info');
+  });
+
+  document.getElementById('btn-reset').addEventListener('click', () => setCubeSize(puzzleType === 'pyraminx' ? 'pyr' : N));
+  document.getElementById('btn-solve-main').addEventListener('click', solveCurrentCube);
+  document.getElementById('btn-solve-from-net').addEventListener('click', solveCurrentCube);
+
+  document.getElementById('btn-first').addEventListener('click', () => jumpToStep(0));
+  document.getElementById('btn-prev').addEventListener('click', stepBackward);
+  document.getElementById('btn-next').addEventListener('click', () => { stopPlay(); stepForward(false); });
+  document.getElementById('btn-last').addEventListener('click', () => jumpToStep(flatSteps.length));
+  document.getElementById('btn-play').addEventListener('click', () => { isPlaying ? stopPlay() : startPlay(); });
+
+  document.getElementById('speed-slider').addEventListener('input', (e) => {
+    animSpeed = parseFloat(e.target.value);
+    document.getElementById('speed-val').textContent = `${animSpeed}×`;
+  });
+
+  document.getElementById('btn-notation').addEventListener('click', () => document.getElementById('modal-notation').classList.remove('hidden'));
+  document.getElementById('btn-close-notation').addEventListener('click', () => document.getElementById('modal-notation').classList.add('hidden'));
+
+  window.addEventListener('keydown', (e) => {
+    if (!document.getElementById('modal-camera').classList.contains('hidden')) return;
+    if (e.code === 'Space') { e.preventDefault(); isPlaying ? stopPlay() : startPlay(); }
+    else if (e.code === 'ArrowRight') { stopPlay(); stepForward(false); }
+    else if (e.code === 'ArrowLeft') { stepBackward(); }
+  });
+
+  let toastTimeout = null;
+  function showToast(msg, type = 'info') {
+    const t = document.getElementById('toast');
+    t.textContent = msg;
+    t.className = `fixed bottom-5 left-1/2 -translate-x-1/2 z-50 px-4 py-2.5 rounded-xl shadow-2xl border text-sm font-medium flex items-center gap-2 ${
+      type === 'error' ? 'bg-red-950/95 border-red-700 text-red-200' :
+      type === 'success' ? 'bg-emerald-950/95 border-emerald-700 text-emerald-200' :
+      'bg-slate-900/95 border-slate-700 text-slate-200'
+    }`;
+    t.classList.remove('hidden');
+    if (toastTimeout) clearTimeout(toastTimeout);
+    toastTimeout = setTimeout(() => t.classList.add('hidden'), 3600);
+  }
+
+  // Initialize app on load
+  lucide.createIcons();
+  setCubeSize(3);
+})();
+</script>
+</body>
+</html>
